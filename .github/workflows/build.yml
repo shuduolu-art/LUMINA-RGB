@@ -1,4 +1,4 @@
-name: LUMINA RGB V3.0 Alpha 1
+name: LUMINA RGB V3.0 Alpha 3
 
 on:
   workflow_dispatch:
@@ -9,1344 +9,2383 @@ permissions:
 
 jobs:
   build:
-    name: Build LUMINA Independent EXE
+    name: Build LUMINA RGB Standalone
     runs-on: windows-2022
+    timeout-minutes: 30
 
     steps:
-      - name: Generate independent application
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Show .NET environment
+        shell: pwsh
+        run: |
+          dotnet --info
+
+      - name: Generate project
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
 
-          New-Item -ItemType Directory -Force output
+          New-Item -ItemType Directory -Force src
+          New-Item -ItemType Directory -Force release
 
           @'
-          using System;
-          using System.IO;
-          using System.Text;
-          using System.Drawing;
-          using System.Management;
-          using System.Windows.Forms;
-          using System.Collections.Generic;
-          using System.Runtime.InteropServices;
-          using System.Reflection;
-          using Microsoft.Win32;
+          <Project Sdk="Microsoft.NET.Sdk">
 
-          [assembly: AssemblyTitle("LUMINA Hardware Inspector")]
-          [assembly: AssemblyProduct("LUMINA RGB")]
-          [assembly: AssemblyCompany("LUMINA")]
-          [assembly: AssemblyVersion("3.0.0.1")]
-          [assembly: AssemblyFileVersion("3.0.0.1")]
+            <PropertyGroup>
 
-          namespace LuminaRGB
-          {
-              internal static class Program
-              {
-                  [STAThread]
-                  static int Main(string[] args)
-                  {
-                      Application.EnableVisualStyles();
+              <OutputType>WinExe</OutputType>
 
-                      Application.SetCompatibleTextRenderingDefault(
-                          false
-                      );
+              <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
 
-                      if(args.Length > 0 &&
-                         args[0] == "--self-test")
-                      {
-                          using(MainWindow test = new MainWindow())
-                          {
-                              if(test.Controls.Count == 0)
-                                  return 1;
-                          }
+              <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
 
-                          return 0;
-                      }
+              <UseWPF>true</UseWPF>
 
-                      Application.Run(new MainWindow());
+              <Nullable>enable</Nullable>
 
-                      return 0;
-                  }
-              }
+              <ImplicitUsings>disable</ImplicitUsings>
 
-              public class MainWindow : Form
-              {
-                  private readonly Color background =
-                      Color.FromArgb(21, 22, 30);
+              <AssemblyName>LUMINA-RGB</AssemblyName>
 
-                  private readonly Color panelColor =
-                      Color.FromArgb(32, 34, 46);
+              <RootNamespace>Lumina</RootNamespace>
 
-                  private readonly Color purple =
-                      Color.FromArgb(176, 150, 255);
+              <Version>3.0.0-alpha.3</Version>
 
-                  private readonly Color mint =
-                      Color.FromArgb(100, 225, 187);
+              <AssemblyVersion>3.0.0.3</AssemblyVersion>
 
-                  private readonly Color muted =
-                      Color.FromArgb(167, 173, 196);
+              <FileVersion>3.0.0.3</FileVersion>
 
-                  private readonly RichTextBox report =
-                      new RichTextBox();
+              <Product>LUMINA RGB</Product>
 
-                  private readonly Label status =
-                      new Label();
+              <Company>LUMINA RGB</Company>
 
-                  private readonly List<Button> actions =
-                      new List<Button>();
+              <Description>
+                Independent RGB Lighting Controller
+              </Description>
 
-                  private readonly StringBuilder result =
-                      new StringBuilder();
+              <RuntimeIdentifier>win-x64</RuntimeIdentifier>
 
-                  public MainWindow()
-                  {
-                      Text = "LUMINA RGB - Hardware Inspector";
+              <PlatformTarget>x64</PlatformTarget>
 
-                      StartPosition =
-                          FormStartPosition.CenterScreen;
+              <SelfContained>true</SelfContained>
 
-                      ClientSize = new Size(1050, 760);
+              <PublishSingleFile>true</PublishSingleFile>
 
-                      MinimumSize = new Size(850, 620);
+              <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
 
-                      BackColor = background;
+              <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
 
-                      ForeColor = Color.White;
+              <PublishTrimmed>false</PublishTrimmed>
 
-                      Font = new Font(
-                          "Microsoft YaHei UI",
-                          10F,
-                          FontStyle.Regular
-                      );
+              <PublishReadyToRun>false</PublishReadyToRun>
 
-                      AutoScaleMode = AutoScaleMode.Dpi;
+              <DebugType>none</DebugType>
 
-                      BuildInterface();
+              <DebugSymbols>false</DebugSymbols>
 
-                      Shown += delegate
-                      {
-                          ScanSystem();
-                      };
-                  }
+              <ApplicationManifest>app.manifest</ApplicationManifest>
 
-                  private void BuildInterface()
-                  {
-                      TableLayoutPanel root =
-                          new TableLayoutPanel();
+            </PropertyGroup>
 
-                      root.Dock = DockStyle.Fill;
-                      root.Padding = new Padding(22);
-                      root.ColumnCount = 1;
-                      root.RowCount = 6;
+          </Project>
+          '@ | Set-Content src/Lumina.csproj -Encoding utf8
 
-                      root.ColumnStyles.Add(
-                          new ColumnStyle(
-                              SizeType.Percent, 100
-                          )
-                      );
-
-                      root.RowStyles.Add(
-                          new RowStyle(SizeType.Absolute, 60)
-                      );
-
-                      root.RowStyles.Add(
-                          new RowStyle(SizeType.Absolute, 40)
-                      );
-
-                      root.RowStyles.Add(
-                          new RowStyle(SizeType.Absolute, 65)
-                      );
-
-                      root.RowStyles.Add(
-                          new RowStyle(SizeType.Percent, 100)
-                      );
-
-                      root.RowStyles.Add(
-                          new RowStyle(SizeType.Absolute, 45)
-                      );
-
-                      root.RowStyles.Add(
-                          new RowStyle(SizeType.Absolute, 30)
-                      );
-
-                      Controls.Add(root);
-
-                      Label title = new Label();
-
-                      title.Text = "LUMINA RGB";
-
-                      title.ForeColor = purple;
-
-                      title.Font = new Font(
-                          "Segoe UI",
-                          27F,
-                          FontStyle.Bold
-                      );
-
-                      title.Dock = DockStyle.Fill;
-
-                      title.TextAlign =
-                          ContentAlignment.MiddleLeft;
-
-                      root.Controls.Add(title, 0, 0);
-
-                      Label subtitle = new Label();
-
-                      subtitle.Text =
-                          "独立硬件检测中心   /   V3.0.0 ALPHA 1";
-
-                      subtitle.ForeColor = muted;
-
-                      subtitle.Dock = DockStyle.Fill;
-
-                      subtitle.TextAlign =
-                          ContentAlignment.MiddleLeft;
-
-                      root.Controls.Add(subtitle, 0, 1);
-
-                      FlowLayoutPanel buttons =
-                          new FlowLayoutPanel();
-
-                      buttons.Dock = DockStyle.Fill;
-
-                      buttons.WrapContents = false;
-
-                      buttons.AutoScroll = true;
-
-                      root.Controls.Add(buttons, 0, 2);
-
-                      AddButton(
-                          buttons,
-                          "重新检测硬件",
-                          145,
-                          delegate { ScanSystem(); }
-                      );
-
-                      Button aura = AddButton(
-                          buttons,
-                          "检测 Aura 灯光设备",
-                          190,
-                          delegate { ScanAura(); }
-                      );
-
-                      aura.BackColor =
-                          Color.FromArgb(101, 72, 181);
-
-                      AddButton(
-                          buttons,
-                          "复制检测结果",
-                          145,
-                          delegate { CopyReport(); }
-                      );
-
-                      AddButton(
-                          buttons,
-                          "导出检测报告",
-                          145,
-                          delegate { ExportReport(); }
-                      );
-
-                      AddButton(
-                          buttons,
-                          "清空",
-                          85,
-                          delegate
-                          {
-                              result.Clear();
-                              report.Clear();
-                              SetStatus("报告已清空");
-                          }
-                      );
-
-                      report.Dock = DockStyle.Fill;
-
-                      report.BackColor = panelColor;
-
-                      report.ForeColor =
-                          Color.FromArgb(232, 235, 245);
-
-                      report.BorderStyle = BorderStyle.None;
-
-                      report.ReadOnly = true;
-
-                      report.WordWrap = false;
-
-                      report.DetectUrls = false;
-
-                      report.Font = new Font(
-                          "Microsoft YaHei UI",
-                          10F,
-                          FontStyle.Regular
-                      );
-
-                      report.ScrollBars =
-                          RichTextBoxScrollBars.Both;
-
-                      root.Controls.Add(report, 0, 3);
-
-                      status.Dock = DockStyle.Fill;
-
-                      status.TextAlign =
-                          ContentAlignment.MiddleLeft;
-
-                      status.ForeColor = mint;
-
-                      status.Text = "等待检测";
-
-                      root.Controls.Add(status, 0, 4);
-
-                      Label footer = new Label();
-
-                      footer.Text =
-                          "LUMINA RGB  /  INDEPENDENT HARDWARE INSPECTOR"
-                          + "  /  NO OPENRGB DEPENDENCY";
-
-                      footer.Dock = DockStyle.Fill;
-
-                      footer.ForeColor = muted;
-
-                      footer.Font = new Font(
-                          "Segoe UI",
-                          9F
-                      );
-
-                      footer.TextAlign =
-                          ContentAlignment.MiddleCenter;
-
-                      root.Controls.Add(footer, 0, 5);
-                  }
-
-                  private Button AddButton(
-                      FlowLayoutPanel parent,
-                      string text,
-                      int width,
-                      Action action
-                  )
-                  {
-                      Button button = new Button();
-
-                      button.Text = text;
-
-                      button.Width = width;
-                      button.Height = 42;
-
-                      button.Margin =
-                          new Padding(0, 8, 8, 4);
-
-                      button.FlatStyle = FlatStyle.Flat;
-
-                      button.FlatAppearance.BorderSize = 0;
-
-                      button.BackColor =
-                          Color.FromArgb(49, 52, 70);
-
-                      button.ForeColor = Color.White;
-
-                      button.Cursor = Cursors.Hand;
-
-                      button.Click += delegate
-                      {
-                          action();
-                      };
-
-                      parent.Controls.Add(button);
-
-                      actions.Add(button);
-
-                      return button;
-                  }
-
-                  private void SetBusy(bool busy)
-                  {
-                      foreach(Button b in actions)
-                          b.Enabled = !busy;
-
-                      UseWaitCursor = busy;
-                  }
-
-                  private void SetStatus(string text)
-                  {
-                      status.Text = text;
-
-                      status.Refresh();
-                  }
-
-                  private void Line(string text)
-                  {
-                      result.AppendLine(text);
-
-                      report.AppendText(
-                          text + Environment.NewLine
-                      );
-                  }
-
-                  private void Section(string title)
-                  {
-                      Line("");
-
-                      Line(
-                          "=============================================="
-                      );
-
-                      Line("  " + title);
-
-                      Line(
-                          "=============================================="
-                      );
-                  }
-
-                  private string Value(
-                      ManagementBaseObject item,
-                      string name
-                  )
-                  {
-                      try
-                      {
-                          object v = item[name];
-
-                          if(v == null)
-                              return "未知";
-
-                          return Convert.ToString(v).Trim();
-                      }
-                      catch
-                      {
-                          return "读取失败";
-                      }
-                  }
-
-                  private void QueryHardware(
-                      string query,
-                      Action<ManagementBaseObject, int> display
-                  )
-                  {
-                      try
-                      {
-                          using(ManagementObjectSearcher searcher =
-                              new ManagementObjectSearcher(query))
-                          {
-                              using(ManagementObjectCollection items =
-                                  searcher.Get())
-                              {
-                                  int index = 0;
-
-                                  foreach(ManagementBaseObject item
-                                      in items)
-                                  {
-                                      using(item)
-                                      {
-                                          ++index;
-
-                                          display(item, index);
-                                      }
-                                  }
-
-                                  if(index == 0)
-                                      Line("未检测到对应设备");
-                              }
-                          }
-                      }
-                      catch(Exception ex)
-                      {
-                          Line("读取失败：" + ex.Message);
-                      }
-                  }
-
-                  private void ScanSystem()
-                  {
-                      SetBusy(true);
-
-                      SetStatus("正在读取系统硬件信息…");
-
-                      try
-                      {
-                          result.Clear();
-                          report.Clear();
-
-                          Line("LUMINA RGB 独立硬件检测报告");
-
-                          Line("版本：3.0.0 Alpha 1");
-
-                          Line(
-                              "检测时间：" +
-                              DateTime.Now.ToString(
-                                  "yyyy-MM-dd HH:mm:ss"
-                              )
-                          );
-
-                          Line("OpenRGB 依赖：无");
-
-                          Section("01  Windows 系统信息");
-
-                          Line(
-                              "系统架构：" +
-                              (Environment.Is64BitOperatingSystem
-                                  ? "64 位"
-                                  : "32 位")
-                          );
-
-                          Line(
-                              "程序架构：" +
-                              (Environment.Is64BitProcess
-                                  ? "64 位"
-                                  : "32 位")
-                          );
-
-                          QueryHardware(
-                              "SELECT Caption, Version, BuildNumber "
-                              + "FROM Win32_OperatingSystem",
-                              delegate(
-                                  ManagementBaseObject item,
-                                  int index
-                              )
-                              {
-                                  Line(
-                                      "操作系统：" +
-                                      Value(item, "Caption")
-                                  );
-
-                                  Line(
-                                      "系统版本：" +
-                                      Value(item, "Version")
-                                  );
-
-                                  Line(
-                                      "内部版本：" +
-                                      Value(item, "BuildNumber")
-                                  );
-                              }
-                          );
-
-                          Section("02  主板信息");
-
-                          QueryHardware(
-                              "SELECT Manufacturer, Product, Version "
-                              + "FROM Win32_BaseBoard",
-                              delegate(
-                                  ManagementBaseObject item,
-                                  int index
-                              )
-                              {
-                                  Line(
-                                      "主板厂商：" +
-                                      Value(item, "Manufacturer")
-                                  );
-
-                                  Line(
-                                      "主板型号：" +
-                                      Value(item, "Product")
-                                  );
-
-                                  Line(
-                                      "主板版本：" +
-                                      Value(item, "Version")
-                                  );
-                              }
-                          );
-
-                          Section("03  内存信息");
-
-                          QueryHardware(
-                              "SELECT Manufacturer, PartNumber, "
-                              + "DeviceLocator, Capacity, "
-                              + "ConfiguredClockSpeed "
-                              + "FROM Win32_PhysicalMemory",
-                              delegate(
-                                  ManagementBaseObject item,
-                                  int index
-                              )
-                              {
-                                  Line(
-                                      "内存 #" +
-                                      index.ToString()
-                                  );
-
-                                  Line(
-                                      "  厂商：" +
-                                      Value(item, "Manufacturer")
-                                  );
-
-                                  Line(
-                                      "  型号：" +
-                                      Value(item, "PartNumber")
-                                  );
-
-                                  Line(
-                                      "  插槽：" +
-                                      Value(item, "DeviceLocator")
-                                  );
-
-                                  double capacity;
-
-                                  if(double.TryParse(
-                                      Value(item, "Capacity"),
-                                      out capacity
-                                  ))
-                                  {
-                                      Line(
-                                          "  容量：" +
-                                          (capacity / 1073741824.0)
-                                          .ToString("F0") +
-                                          " GB"
-                                      );
-                                  }
-
-                                  Line(
-                                      "  配置速率：" +
-                                      Value(
-                                          item,
-                                          "ConfiguredClockSpeed"
-                                      )
-                                  );
-
-                                  Line("");
-                              }
-                          );
-
-                          Section("04  显卡信息");
-
-                          QueryHardware(
-                              "SELECT Name, DriverVersion, "
-                              + "AdapterCompatibility "
-                              + "FROM Win32_VideoController",
-                              delegate(
-                                  ManagementBaseObject item,
-                                  int index
-                              )
-                              {
-                                  Line(
-                                      "显卡 #" +
-                                      index.ToString()
-                                  );
-
-                                  Line(
-                                      "  型号：" +
-                                      Value(item, "Name")
-                                  );
-
-                                  Line(
-                                      "  厂商：" +
-                                      Value(
-                                          item,
-                                          "AdapterCompatibility"
-                                      )
-                                  );
-
-                                  Line(
-                                      "  驱动版本：" +
-                                      Value(item, "DriverVersion")
-                                  );
-
-                                  Line("");
-                              }
-                          );
-
-                          Section("05  ASUS Aura SDK 检测");
-
-                          try
-                          {
-                              Type sdkType =
-                                  Type.GetTypeFromProgID(
-                                      "aura.sdk.1",
-                                      false
-                                  );
-
-                              if(sdkType == null)
-                              {
-                                  Line(
-                                      "Aura SDK：当前程序未发现注册接口"
-                                  );
-
-                                  Line(
-                                      "这不代表主板不支持灯光控制。"
-                                  );
-                              }
-                              else
-                              {
-                                  Line("Aura SDK：已发现注册接口");
-
-                                  Line(
-                                      "接口类型：" +
-                                      sdkType.FullName
-                                  );
-                              }
-                          }
-                          catch(Exception ex)
-                          {
-                              Line(
-                                  "SDK 检测失败：" +
-                                  ex.Message
-                              );
-                          }
-
-                          CheckRegistration(
-                              RegistryView.Registry64,
-                              "64 位"
-                          );
-
-                          CheckRegistration(
-                              RegistryView.Registry32,
-                              "32 位"
-                          );
-
-                          Section("06  华硕灯光服务状态");
-
-                          QueryHardware(
-                              "SELECT Name, DisplayName, State "
-                              + "FROM Win32_Service "
-                              + "WHERE Name LIKE '%Aura%' "
-                              + "OR Name LIKE '%LightingService%'",
-                              delegate(
-                                  ManagementBaseObject item,
-                                  int index
-                              )
-                              {
-                                  Line(
-                                      "服务名称：" +
-                                      Value(item, "Name")
-                                  );
-
-                                  Line(
-                                      "显示名称：" +
-                                      Value(item, "DisplayName")
-                                  );
-
-                                  Line(
-                                      "运行状态：" +
-                                      Value(item, "State")
-                                  );
-
-                                  Line("");
-                              }
-                          );
-
-                          Section("07  检测说明");
-
-                          Line(
-                              "以上为 Windows 系统硬件信息。"
-                          );
-
-                          Line(
-                              "系统识别硬件不代表已获得 RGB 控制权限。"
-                          );
-
-                          Line(
-                              "请点击“检测 Aura 灯光设备”继续检测。"
-                          );
-
-                          Line(
-                              "当前阶段未进行任何 RGB 写入。"
-                          );
-
-                          SetStatus(
-                              "系统检测完成，请继续检测 Aura 灯光设备"
-                          );
-                      }
-                      catch(Exception ex)
-                      {
-                          Line("检测异常：" + ex.Message);
-
-                          SetStatus("部分检测未完成");
-                      }
-                      finally
-                      {
-                          SetBusy(false);
-                      }
-                  }
-
-                  private void CheckRegistration(
-                      RegistryView view,
-                      string title
-                  )
-                  {
-                      try
-                      {
-                          using(RegistryKey root =
-                              RegistryKey.OpenBaseKey(
-                                  RegistryHive.ClassesRoot,
-                                  view
-                              ))
-                          {
-                              using(RegistryKey key =
-                                  root.OpenSubKey(
-                                      @"aura.sdk.1\CLSID",
-                                      false
-                                  ))
-                              {
-                                  if(key == null)
-                                  {
-                                      Line(
-                                          title +
-                                          " Aura SDK 注册：未发现"
-                                      );
-                                  }
-                                  else
-                                  {
-                                      Line(
-                                          title +
-                                          " Aura SDK 注册：已发现"
-                                      );
-                                  }
-                              }
-                          }
-                      }
-                      catch(Exception ex)
-                      {
-                          Line(
-                              title +
-                              " 注册检测失败：" +
-                              ex.Message
-                          );
-                      }
-                  }
-
-                  private void ReleaseObject(object value)
-                  {
-                      if(value == null)
-                          return;
-
-                      try
-                      {
-                          if(Marshal.IsComObject(value))
-                              Marshal.ReleaseComObject(value);
-                      }
-                      catch
-                      {
-                      }
-                  }
-
-                  private void ScanAura()
-                  {
-                      DialogResult answer = MessageBox.Show(
-                          this,
-                          "将使用华硕官方 Aura SDK 尝试枚举灯光设备。"
-                          + Environment.NewLine
-                          + Environment.NewLine
-                          + "SDK 可能暂时接管灯光，导致原有效果变化。"
-                          + Environment.NewLine
-                          + "程序不会设置颜色，也不会写入 SPD。"
-                          + Environment.NewLine
-                          + Environment.NewLine
-                          + "请先退出其他灯光控制程序。是否继续？",
-                          "检测 Aura 灯光设备",
-                          MessageBoxButtons.YesNo,
-                          MessageBoxIcon.Information
-                      );
-
-                      if(answer != DialogResult.Yes)
-                          return;
-
-                      SetBusy(true);
-
-                      SetStatus("正在枚举 Aura 灯光设备…");
-
-                      object sdkObject = null;
-                      object devicesObject = null;
-
-                      bool acquired = false;
-
-                      try
-                      {
-                          Section("08  Aura 实际灯光设备");
-
-                          Type sdkType =
-                              Type.GetTypeFromProgID(
-                                  "aura.sdk.1",
-                                  false
-                              );
-
-                          if(sdkType == null)
-                          {
-                              Line(
-                                  "未发现当前架构可用的 Aura SDK。"
-                              );
-
-                              Line(
-                                  "请检查相应的华硕灯光支持组件。"
-                              );
-
-                              SetStatus(
-                                  "未发现可用 Aura SDK"
-                              );
-
-                              return;
-                          }
-
-                          sdkObject =
-                              Activator.CreateInstance(sdkType);
-
-                          dynamic sdk = sdkObject;
-
-                          Line("Aura SDK 实例创建成功");
-
-                          sdk.SwitchMode();
-
-                          acquired = true;
-
-                          Line("SDK 控制模式请求成功");
-
-                          devicesObject = sdk.Enumerate(0);
-
-                          dynamic devices = devicesObject;
-
-                          int total =
-                              Convert.ToInt32(devices.Count);
-
-                          Line(
-                              "检测到灯光设备数量：" +
-                              total.ToString()
-                          );
-
-                          if(total < 0 || total > 512)
-                              throw new InvalidOperationException(
-                                  "设备数量异常"
-                              );
-
-                          for(int i = 0; i < total; ++i)
-                          {
-                              object deviceObject = null;
-                              object lightsObject = null;
-
-                              try
-                              {
-                                  deviceObject = devices[i];
-
-                                  dynamic device = deviceObject;
-
-                                  string name =
-                                      Convert.ToString(device.Name);
-
-                                  uint type =
-                                      Convert.ToUInt32(device.Type);
-
-                                  lightsObject = device.Lights;
-
-                                  dynamic lights = lightsObject;
-
-                                  int count =
-                                      Convert.ToInt32(lights.Count);
-
-                                  Line("");
-
-                                  Line(
-                                      "设备 #" +
-                                      (i + 1).ToString()
-                                  );
-
-                                  Line("  名称：" + name);
-
-                                  Line(
-                                      "  类型：0x" +
-                                      type.ToString("X8")
-                                  );
-
-                                  Line(
-                                      "  LED 总数：" +
-                                      count.ToString()
-                                  );
-
-                                  try
-                                  {
-                                      Line(
-                                          "  宽度：" +
-                                          Convert.ToString(
-                                              device.Width
-                                          )
-                                      );
-
-                                      Line(
-                                          "  高度：" +
-                                          Convert.ToString(
-                                              device.Height
-                                          )
-                                      );
-                                  }
-                                  catch
-                                  {
-                                      Line(
-                                          "  布局信息：不可用"
-                                      );
-                                  }
-
-                                  int limit = Math.Min(count, 256);
-
-                                  for(int j = 0; j < limit; ++j)
-                                  {
-                                      object lightObject = null;
-
-                                      try
-                                      {
-                                          lightObject = lights[j];
-
-                                          dynamic light =
-                                              lightObject;
-
-                                          string ledName =
-                                              Convert.ToString(
-                                                  light.Name
-                                              );
-
-                                          string colorText =
-                                              "颜色不可读取";
-
-                                          try
-                                          {
-                                              int red =
-                                                  Convert.ToInt32(
-                                                      light.Red
-                                                  );
-
-                                              int green =
-                                                  Convert.ToInt32(
-                                                      light.Green
-                                                  );
-
-                                              int blue =
-                                                  Convert.ToInt32(
-                                                      light.Blue
-                                                  );
-
-                                              colorText =
-                                                  string.Format(
-                                                      "RGB({0},{1},{2})",
-                                                      red,
-                                                      green,
-                                                      blue
-                                                  );
-                                          }
-                                          catch
-                                          {
-                                          }
-
-                                          Line(
-                                              string.Format(
-                                                  "  LED {0:D3} : {1} | {2}",
-                                                  j,
-                                                  ledName,
-                                                  colorText
-                                              )
-                                          );
-                                      }
-                                      catch(Exception ex)
-                                      {
-                                          Line(
-                                              "  LED " +
-                                              j.ToString() +
-                                              " 读取失败：" +
-                                              ex.Message
-                                          );
-                                      }
-                                      finally
-                                      {
-                                          ReleaseObject(
-                                              lightObject
-                                          );
-                                      }
-                                  }
-
-                                  if(count > limit)
-                                  {
-                                      Line(
-                                          "  其余 LED 已省略，"
-                                          + "最多显示前 256 个。"
-                                      );
-                                  }
-                              }
-                              catch(Exception ex)
-                              {
-                                  Line(
-                                      "设备 #" +
-                                      (i + 1).ToString() +
-                                      " 读取失败：" +
-                                      ex.Message
-                                  );
-                              }
-                              finally
-                              {
-                                  ReleaseObject(lightsObject);
-                                  ReleaseObject(deviceObject);
-                              }
-                          }
-
-                          Section("09  Aura 检测总结");
-
-                          Line(
-                              "枚举设备总数：" +
-                              total.ToString()
-                          );
-
-                          Line(
-                              "未调用设备颜色写入方法。"
-                          );
-
-                          Line(
-                              "未调用设备 Apply 方法。"
-                          );
-
-                          Line(
-                              "请保留此报告用于硬件适配。"
-                          );
-
-                          SetStatus(
-                              "Aura 检测完成，共 " +
-                              total.ToString() +
-                              " 个灯光设备"
-                          );
-                      }
-                      catch(Exception ex)
-                      {
-                          Line("");
-
-                          Line(
-                              "Aura 检测异常：" +
-                              ex.Message
-                          );
-
-                          Line(
-                              "错误类型：" +
-                              ex.GetType().FullName
-                          );
-
-                          Line(
-                              "错误代码：0x" +
-                              ex.HResult.ToString("X8")
-                          );
-
-                          SetStatus(
-                              "Aura 检测未完成，请导出报告"
-                          );
-                      }
-                      finally
-                      {
-                          ReleaseObject(devicesObject);
-
-                          if(sdkObject != null && acquired)
-                          {
-                              try
-                              {
-                                  dynamic sdk = sdkObject;
-
-                                  sdk.ReleaseControl(0);
-
-                                  Line(
-                                      "已请求释放 Aura 控制权。"
-                                  );
-                              }
-                              catch
-                              {
-                                  Line(
-                                      "当前 SDK 未提供可调用的显式释放接口。"
-                                  );
-
-                                  Line(
-                                      "如灯光未恢复，请退出此检测程序。"
-                                  );
-                              }
-                          }
-
-                          ReleaseObject(sdkObject);
-
-                          SetBusy(false);
-
-                          report.SelectionStart =
-                              report.TextLength;
-
-                          report.ScrollToCaret();
-                      }
-                  }
-
-                  private void CopyReport()
-                  {
-                      try
-                      {
-                          if(result.Length == 0)
-                          {
-                              SetStatus("当前没有检测结果");
-                              return;
-                          }
-
-                          Clipboard.SetText(
-                              result.ToString()
-                          );
-
-                          SetStatus("检测报告已复制");
-                      }
-                      catch(Exception ex)
-                      {
-                          SetStatus(
-                              "复制失败：" + ex.Message
-                          );
-                      }
-                  }
-
-                  private void ExportReport()
-                  {
-                      using(SaveFileDialog dialog =
-                          new SaveFileDialog())
-                      {
-                          dialog.Title =
-                              "导出 LUMINA 硬件检测报告";
-
-                          dialog.Filter =
-                              "文本文件 (*.txt)|*.txt";
-
-                          dialog.FileName =
-                              "LUMINA-Hardware-Report.txt";
-
-                          dialog.InitialDirectory =
-                              Environment.GetFolderPath(
-                                  Environment.SpecialFolder.Desktop
-                              );
-
-                          if(dialog.ShowDialog(this)
-                              != DialogResult.OK)
-                              return;
-
-                          try
-                          {
-                              File.WriteAllText(
-                                  dialog.FileName,
-                                  result.ToString(),
-                                  new UTF8Encoding(true)
-                              );
-
-                              SetStatus("检测报告已导出");
-                          }
-                          catch(Exception ex)
-                          {
-                              SetStatus(
-                                  "导出失败：" + ex.Message
-                              );
-                          }
-                      }
-                  }
-              }
-          }
-          '@ | Set-Content LuminaInspector.cs -Encoding utf8BOM
-
-      - name: Generate application manifest
-        shell: pwsh
-        run: |
           @'
-          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <assembly xmlns="urn:schemas-microsoft-com:asm.v1"
-                    manifestVersion="1.0">
+          <?xml version="1.0" encoding="utf-8"?>
+          <assembly manifestVersion="1.0"
+            xmlns="urn:schemas-microsoft-com:asm.v1">
+
             <assemblyIdentity
-                version="3.0.0.1"
-                processorArchitecture="*"
-                name="LuminaRGB.HardwareInspector"
-                type="win32" />
+              version="3.0.0.3"
+              name="Lumina.RGB"/>
+
             <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
               <security>
                 <requestedPrivileges>
                   <requestedExecutionLevel
-                      level="asInvoker"
-                      uiAccess="false" />
+                    level="asInvoker"
+                    uiAccess="false"/>
                 </requestedPrivileges>
               </security>
             </trustInfo>
-            <application xmlns="urn:schemas-microsoft-com:asm.v3">
-              <windowsSettings>
-                <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
-              </windowsSettings>
-            </application>
+
           </assembly>
-          '@ | Set-Content app.manifest -Encoding utf8
+          '@ | Set-Content src/app.manifest -Encoding utf8
 
-      - name: Compile independent x64 and x86 EXE
+      - name: Generate color engine and configuration
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
 
-          $CSC = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          @'
+          using System;
+          using System.IO;
+          using System.Text.Json;
+          using System.Globalization;
 
-          if (!(Test-Path $CSC)) {
-              throw "C# compiler not found"
-          }
+          namespace Lumina;
 
-          foreach ($arch in @("x64", "x86")) {
+          public readonly record struct Rgb(
+              byte R,
+              byte G,
+              byte B
+          )
+          {
+              public string Hex =>
+                  $"#{R:X2}{G:X2}{B:X2}";
 
-              $EXE = "output\LUMINA-Hardware-Inspector-$arch.exe"
+              public static Rgb Parse(string text)
+              {
+                  text = text.Trim();
 
-              & $CSC `
-                /nologo `
-                /target:winexe `
-                /optimize+ `
-                /codepage:65001 `
-                /platform:$arch `
-                /win32manifest:app.manifest `
-                /reference:System.dll `
-                /reference:System.Core.dll `
-                /reference:System.Drawing.dll `
-                /reference:System.Windows.Forms.dll `
-                /reference:System.Management.dll `
-                /reference:Microsoft.CSharp.dll `
-                /out:$EXE `
-                LuminaInspector.cs
+                  if (text.StartsWith("#"))
+                      text = text.Substring(1);
 
-              if ($LASTEXITCODE -ne 0) {
-                  throw "Compilation failed: $arch"
+                  if (text.Length != 6)
+                      throw new FormatException("HEX 必须为六位");
+
+                  return new Rgb(
+                      byte.Parse(
+                          text.Substring(0, 2),
+                          NumberStyles.AllowHexSpecifier,
+                          CultureInfo.InvariantCulture
+                      ),
+                      byte.Parse(
+                          text.Substring(2, 2),
+                          NumberStyles.AllowHexSpecifier,
+                          CultureInfo.InvariantCulture
+                      ),
+                      byte.Parse(
+                          text.Substring(4, 2),
+                          NumberStyles.AllowHexSpecifier,
+                          CultureInfo.InvariantCulture
+                      )
+                  );
               }
 
-              if (!(Test-Path $EXE)) {
-                  throw "EXE not generated: $arch"
+              public Rgb Scale(int brightness)
+              {
+                  brightness = Math.Clamp(
+                      brightness, 0, 100
+                  );
+
+                  byte ScaleChannel(byte value)
+                  {
+                      return (byte)Math.Clamp(
+                          Math.Round(
+                              value * brightness / 100.0,
+                              MidpointRounding.AwayFromZero
+                          ),
+                          0,
+                          255
+                      );
+                  }
+
+                  return new Rgb(
+                      ScaleChannel(R),
+                      ScaleChannel(G),
+                      ScaleChannel(B)
+                  );
               }
 
-              Write-Host "Build passed: $arch"
+              public Windows.UI.Color ToWindowsColor()
+              {
+                  return Windows.UI.Color.FromArgb(
+                      255, R, G, B
+                  );
+              }
+
+              public static Rgb[] CreateSolidFrame(
+                  Rgb color,
+                  int count
+              )
+              {
+                  if (count < 1 || count > 65536)
+                      throw new ArgumentOutOfRangeException(
+                          nameof(count)
+                      );
+
+                  var frame = new Rgb[count];
+
+                  Array.Fill(frame, color);
+
+                  return frame;
+              }
           }
 
-      - name: Verify independent EXE
+          public sealed class Settings
+          {
+              public string Color { get; set; } = "#FFFFFF";
+
+              public int Brightness { get; set; } = 100;
+
+              public bool LivePreview { get; set; } = false;
+
+              public string LastDevice { get; set; } = "";
+
+              public int Schema { get; set; } = 1;
+          }
+
+          public static class Storage
+          {
+              public static readonly string Folder =
+                  Path.Combine(
+                      Environment.GetFolderPath(
+                          Environment.SpecialFolder.ApplicationData
+                      ),
+                      "LUMINA RGB"
+                  );
+
+              public static readonly string FileName =
+                  Path.Combine(Folder, "config.json");
+
+              public static Settings Load()
+              {
+                  if (!File.Exists(FileName))
+                      return new Settings();
+
+                  var info = new FileInfo(FileName);
+
+                  if (info.Length > 1024 * 1024)
+                      throw new InvalidDataException(
+                          "配置文件过大"
+                      );
+
+                  var data =
+                      JsonSerializer.Deserialize<Settings>(
+                          File.ReadAllText(FileName)
+                      );
+
+                  if (data == null ||
+                      data.Schema != 1 ||
+                      data.Brightness < 0 ||
+                      data.Brightness > 100 ||
+                      string.IsNullOrWhiteSpace(data.Color))
+                  {
+                      throw new InvalidDataException(
+                          "配置文件格式错误"
+                      );
+                  }
+
+                  _ = Rgb.Parse(data.Color);
+
+                  return data;
+              }
+
+              public static void Save(Settings settings)
+              {
+                  Directory.CreateDirectory(Folder);
+
+                  var options = new JsonSerializerOptions
+                  {
+                      WriteIndented = true
+                  };
+
+                  string text = JsonSerializer.Serialize(
+                      settings,
+                      options
+                  );
+
+                  string temp =
+                      FileName + "." +
+                      Guid.NewGuid().ToString("N") + ".tmp";
+
+                  try
+                  {
+                      File.WriteAllText(temp, text);
+
+                      if (File.Exists(FileName))
+                      {
+                          File.Replace(
+                              temp,
+                              FileName,
+                              FileName + ".bak"
+                          );
+                      }
+                      else
+                      {
+                          File.Move(temp, FileName);
+                      }
+                  }
+                  finally
+                  {
+                      if (File.Exists(temp))
+                          File.Delete(temp);
+                  }
+              }
+          }
+
+          public static class Profiles
+          {
+              public const string PureWhite = "#FFFFFF";
+
+              public const string FanWhite = "#FFD364";
+
+              public const string WarmWhite = "#FFEBD2";
+
+              public const string WarmGold = "#FFAA32";
+
+              public const string RamName = "ENE DRAM";
+
+              public const string RamVersion =
+                  "AUDA0-E6K5-0101";
+
+              public const int RamLedCount = 10;
+
+              public const int RamModeDelayMs = 150;
+
+              public const int RamWriteDelayMs = 120;
+
+              public const int PreviewDelayMs = 350;
+          }
+          '@ | Set-Content src/Engine.cs -Encoding utf8
+
+      - name: Generate Windows LampArray adapter
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
 
-          foreach ($arch in @("x64", "x86")) {
+          @'
+          using System;
+          using System.Linq;
+          using System.Threading.Tasks;
+          using System.Collections.Generic;
 
-              $EXE = "output\LUMINA-Hardware-Inspector-$arch.exe"
+          using Windows.Devices.Enumeration;
+          using Windows.Devices.Lights;
 
-              $Process = Start-Process `
-                -FilePath (Resolve-Path $EXE).Path `
-                -ArgumentList "--self-test" `
-                -PassThru
+          namespace Lumina;
 
-              if (!$Process.WaitForExit(30000)) {
-                  $Process.Kill()
-                  throw "Self-test timeout: $arch"
+          public sealed class LightDevice
+          {
+              public string Name { get; }
+
+              public string Id { get; }
+
+              public LampArray Array { get; }
+
+              public int Count => Array.LampCount;
+
+              public int Vid => Array.HardwareVendorId;
+
+              public int Pid => Array.HardwareProductId;
+
+              public bool IsAura =>
+                  Vid == 0x0B05 && Pid == 0x19AF;
+
+              public string DisplayName =>
+                  IsAura
+                  ? "ASUS AURA · ROG B850-G"
+                  : Name;
+
+              public LightDevice(
+                  string name,
+                  string id,
+                  LampArray array
+              )
+              {
+                  Name = string.IsNullOrWhiteSpace(name)
+                      ? "Windows RGB 设备"
+                      : name;
+
+                  Id = id;
+
+                  Array = array;
               }
 
-              if ($Process.ExitCode -ne 0) {
-                  throw "Self-test failed: $arch"
+              public override string ToString()
+              {
+                  return
+                      $"{DisplayName}  |  " +
+                      $"{Vid:X4}:{Pid:X4}  |  " +
+                      $"{Count} LED";
               }
 
-              Get-Item $EXE
+              private void Validate()
+              {
+                  if (Count < 1)
+                      throw new InvalidOperationException(
+                          "设备没有可控制灯珠"
+                      );
 
-              Get-FileHash $EXE -Algorithm SHA256
+                  if (!Array.IsEnabled)
+                      throw new InvalidOperationException(
+                          "Windows 灯光接口当前未启用"
+                      );
+              }
 
-              Write-Host "GUI creation passed: $arch"
+              public void SetAll(Rgb color)
+              {
+                  Validate();
+
+                  Array.SetColor(
+                      color.ToWindowsColor()
+                  );
+              }
+
+              public void SetOne(int index, Rgb color)
+              {
+                  Validate();
+
+                  if (index < 0 || index >= Count)
+                      throw new ArgumentOutOfRangeException(
+                          nameof(index),
+                          "灯珠编号超出范围"
+                      );
+
+                  Array.SetColorForIndex(
+                      index,
+                      color.ToWindowsColor()
+                  );
+              }
+
+              public void SetRange(
+                  int first,
+                  int last,
+                  Rgb color
+              )
+              {
+                  Validate();
+
+                  if (first < 0 ||
+                      last < first ||
+                      last >= Count)
+                  {
+                      throw new ArgumentException(
+                          "灯珠范围无效"
+                      );
+                  }
+
+                  int count = last - first + 1;
+
+                  int[] indices =
+                      Enumerable.Range(first, count)
+                          .ToArray();
+
+                  Array.SetSingleColorForIndices(
+                      color.ToWindowsColor(),
+                      indices
+                  );
+              }
+
+              public void SetFrame(Rgb[] colors)
+              {
+                  Validate();
+
+                  if (colors.Length != Count)
+                      throw new ArgumentException(
+                          "颜色数量与灯珠数量不一致"
+                      );
+
+                  var values = colors
+                      .Select(c => c.ToWindowsColor())
+                      .ToArray();
+
+                  int[] indices =
+                      Enumerable.Range(0, Count).ToArray();
+
+                  Array.SetColorsForIndices(
+                      values,
+                      indices
+                  );
+              }
           }
 
-          Write-Host "========================================"
-          Write-Host "LUMINA RGB V3.0.0 ALPHA 1"
-          Write-Host "Independent Windows application"
-          Write-Host "No OpenRGB library dependency"
-          Write-Host "x64 build: PASSED"
-          Write-Host "x86 build: PASSED"
-          Write-Host "========================================"
+          public sealed class LightManager
+          {
+              public List<LightDevice> Devices { get; }
+                  = new();
 
-      - name: Upload independent executable
+              public List<string> Messages { get; }
+                  = new();
+
+              public async Task ScanAsync()
+              {
+                  Devices.Clear();
+
+                  Messages.Clear();
+
+                  string selector =
+                      LampArray.GetDeviceSelector();
+
+                  var devices =
+                      await DeviceInformation.FindAllAsync(
+                          selector
+                      );
+
+                  Messages.Add(
+                      $"Windows 枚举数量：{devices.Count}"
+                  );
+
+                  foreach (var item in devices)
+                  {
+                      try
+                      {
+                          var lamp =
+                              await LampArray.FromIdAsync(
+                                  item.Id
+                              );
+
+                          if (lamp == null)
+                          {
+                              Messages.Add(
+                                  $"{item.Name}：无法取得控制对象"
+                              );
+
+                              continue;
+                          }
+
+                          var device = new LightDevice(
+                              item.Name,
+                              item.Id,
+                              lamp
+                          );
+
+                          if (device.Count < 1)
+                          {
+                              Messages.Add(
+                                  $"{item.Name}：灯珠数量为零"
+                              );
+
+                              continue;
+                          }
+
+                          Messages.Add(device.ToString());
+
+                          Devices.Add(device);
+                      }
+                      catch (Exception ex)
+                      {
+                          Messages.Add(
+                              $"{item.Name}：{ex.Message}"
+                          );
+                      }
+                  }
+
+                  Devices.Sort(
+                      (a, b) =>
+                          b.IsAura.CompareTo(a.IsAura)
+                  );
+              }
+          }
+          '@ | Set-Content src/Hardware.cs -Encoding utf8
+
+      - name: Generate application entry and self tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          @'
+          using System;
+          using System.Linq;
+          using System.Windows;
+          using System.Text.Json;
+
+          namespace Lumina;
+
+          public static class Program
+          {
+              [STAThread]
+              public static int Main(string[] args)
+              {
+                  if (args.Contains("--self-test"))
+                  {
+                      try
+                      {
+                          return SelfTest();
+                      }
+                      catch
+                      {
+                          return 99;
+                      }
+                  }
+
+                  try
+                  {
+                      var app = new Application();
+
+                      app.ShutdownMode =
+                          ShutdownMode.OnMainWindowClose;
+
+                      return app.Run(
+                          new MainWindow()
+                      );
+                  }
+                  catch (Exception ex)
+                  {
+                      MessageBox.Show(
+                          ex.ToString(),
+                          "LUMINA RGB 启动失败",
+                          MessageBoxButton.OK,
+                          MessageBoxImage.Error
+                      );
+
+                      return 1;
+                  }
+              }
+
+              private static int SelfTest()
+              {
+                  var white = Rgb.Parse("#FFFFFF");
+
+                  if (white.R != 255 ||
+                      white.G != 255 ||
+                      white.B != 255)
+                      return 10;
+
+                  if (white.Scale(0).Hex != "#000000")
+                      return 11;
+
+                  if (white.Scale(100).Hex != "#FFFFFF")
+                      return 12;
+
+                  if (white.Scale(50).Hex != "#808080")
+                      return 13;
+
+                  if (Rgb.Parse("FFD364").Hex != "#FFD364")
+                      return 14;
+
+                  var frame = Rgb.CreateSolidFrame(
+                      white,
+                      Profiles.RamLedCount
+                  );
+
+                  if (frame.Length != 10)
+                      return 15;
+
+                  if (frame.Any(c => c != white))
+                      return 16;
+
+                  var config = new Settings();
+
+                  var json = JsonSerializer.Serialize(config);
+
+                  var restored =
+                      JsonSerializer.Deserialize<Settings>(
+                          json
+                      );
+
+                  if (restored == null ||
+                      restored.Brightness != 100)
+                      return 17;
+
+                  bool rejected = false;
+
+                  try
+                  {
+                      _ = Rgb.Parse("INVALID");
+                  }
+                  catch (FormatException)
+                  {
+                      rejected = true;
+                  }
+
+                  if (!rejected)
+                      return 18;
+
+                  return 0;
+              }
+          }
+          '@ | Set-Content src/Program.cs -Encoding utf8
+
+      - name: Generate LUMINA RGB user interface
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          @'
+          using System;
+          using System.IO;
+          using System.Linq;
+          using System.Text;
+          using System.Windows;
+          using System.Windows.Media;
+          using System.Windows.Controls;
+          using System.Windows.Threading;
+          using System.Threading.Tasks;
+          using System.Collections.Generic;
+          using Microsoft.Win32;
+
+          namespace Lumina;
+
+          public sealed class MainWindow : Window
+          {
+              private readonly LightManager manager = new();
+
+              private readonly ComboBox devices = new();
+
+              private readonly TextBlock status = new();
+
+              private readonly TextBlock details = new();
+
+              private readonly TextBlock output = new();
+
+              private readonly TextBox hex = new();
+
+              private readonly TextBox first = new();
+
+              private readonly TextBox last = new();
+
+              private readonly TextBox log = new();
+
+              private readonly Border preview = new();
+
+              private readonly CheckBox live = new();
+
+              private readonly CheckBox rangeMode = new();
+
+              private readonly Slider[] channels =
+                  new Slider[3];
+
+              private readonly TextBlock[] numbers =
+                  new TextBlock[3];
+
+              private readonly Slider brightness = new();
+
+              private readonly TextBlock brightnessValue =
+                  new();
+
+              private readonly DispatcherTimer timer = new();
+
+              private readonly List<string> history = new();
+
+              private readonly Settings settings;
+
+              private readonly StackPanel root = new();
+
+              private bool updating = true;
+
+              private bool scanning = false;
+
+              private bool configError = false;
+
+              private string configMessage = "";
+
+              private static SolidColorBrush Brush(
+                  string value
+              )
+              {
+                  var brush =
+                      new SolidColorBrush(
+                          (Color)ColorConverter
+                              .ConvertFromString(value)!
+                      );
+
+                  brush.Freeze();
+
+                  return brush;
+              }
+
+              private static readonly Brush White =
+                  Brush("#F2F3FA");
+
+              private static readonly Brush Muted =
+                  Brush("#9CA4BE");
+
+              private static readonly Brush Accent =
+                  Brush("#B49AFF");
+
+              private static readonly Brush Green =
+                  Brush("#67E8BE");
+
+              private static readonly Brush Orange =
+                  Brush("#FFBC70");
+
+              private LightDevice? Selected =>
+                  devices.SelectedItem as LightDevice;
+
+              public MainWindow()
+              {
+                  Title =
+                      "LUMINA RGB V3.0 Alpha 3";
+
+                  Width = 1040;
+                  Height = 920;
+
+                  MinWidth = 760;
+                  MinHeight = 620;
+
+                  WindowStartupLocation =
+                      WindowStartupLocation.CenterScreen;
+
+                  Background = Brush("#10121B");
+
+                  Foreground = White;
+
+                  FontFamily =
+                      new FontFamily(
+                          "Microsoft YaHei UI"
+                      );
+
+                  FontSize = 14;
+
+                  try
+                  {
+                      settings = Storage.Load();
+                  }
+                  catch (Exception ex)
+                  {
+                      settings = new Settings();
+
+                      configError = true;
+
+                      configMessage = ex.Message;
+                  }
+
+                  var scroll = new ScrollViewer
+                  {
+                      VerticalScrollBarVisibility =
+                          ScrollBarVisibility.Auto,
+
+                      HorizontalScrollBarVisibility =
+                          ScrollBarVisibility.Disabled,
+
+                      Content = root
+                  };
+
+                  Content = scroll;
+
+                  root.Margin = new Thickness(26);
+
+                  BuildHeader();
+
+                  BuildDevices();
+
+                  BuildColors();
+
+                  BuildEditor();
+
+                  BuildRanges();
+
+                  BuildActions();
+
+                  BuildLog();
+
+                  timer.Interval =
+                      TimeSpan.FromMilliseconds(
+                          Profiles.PreviewDelayMs
+                      );
+
+                  timer.Tick += (_, _) =>
+                  {
+                      timer.Stop();
+
+                      if (live.IsChecked == true &&
+                          !scanning &&
+                          IsActive)
+                      {
+                          Apply(false);
+                      }
+                  };
+
+                  SetEditor(
+                      Rgb.Parse(settings.Color),
+                      false
+                  );
+
+                  brightness.Value =
+                      settings.Brightness;
+
+                  live.IsChecked =
+                      settings.LivePreview;
+
+                  updating = false;
+
+                  RefreshPreview();
+
+                  Loaded += async (_, _) =>
+                  {
+                      Log("LUMINA RGB V3.0 Alpha 3");
+
+                      Log("独立运行模式，未加载 OpenRGB");
+
+                      if (configError)
+                          Log(
+                              "配置读取失败：" +
+                              configMessage
+                          );
+
+                      await ScanAsync();
+                  };
+
+                  Deactivated += (_, _) =>
+                  {
+                      timer.Stop();
+                  };
+
+                  Closing += (_, _) =>
+                  {
+                      timer.Stop();
+                  };
+              }
+
+              private TextBlock Text(
+                  string value,
+                  double size = 14,
+                  Brush? color = null
+              )
+              {
+                  return new TextBlock
+                  {
+                      Text = value,
+
+                      FontSize = size,
+
+                      Foreground = color ?? White,
+
+                      Margin = new Thickness(
+                          5, 5, 5, 5
+                      ),
+
+                      TextWrapping =
+                          TextWrapping.Wrap,
+
+                      VerticalAlignment =
+                          VerticalAlignment.Center
+                  };
+              }
+
+              private StackPanel Card(string title)
+              {
+                  var panel = new StackPanel();
+
+                  var border = new Border
+                  {
+                      Background = Brush("#1A1D2B"),
+
+                      BorderBrush = Brush("#2C3147"),
+
+                      BorderThickness = new Thickness(1),
+
+                      CornerRadius = new CornerRadius(12),
+
+                      Padding = new Thickness(16),
+
+                      Margin = new Thickness(
+                          0, 7, 0, 7
+                      ),
+
+                      Child = panel
+                  };
+
+                  root.Children.Add(border);
+
+                  var heading = Text(
+                      title, 17, Accent
+                  );
+
+                  heading.FontWeight =
+                      FontWeights.SemiBold;
+
+                  panel.Children.Add(heading);
+
+                  return panel;
+              }
+
+              private WrapPanel Row(
+                  StackPanel parent
+              )
+              {
+                  var row = new WrapPanel
+                  {
+                      Margin = new Thickness(
+                          0, 5, 0, 5
+                      )
+                  };
+
+                  parent.Children.Add(row);
+
+                  return row;
+              }
+
+              private Button Btn(
+                  Panel parent,
+                  string name,
+                  Action action,
+                  string background = "#343950",
+                  string foreground = "#FFFFFF"
+              )
+              {
+                  var button = new Button
+                  {
+                      Content = name,
+
+                      MinWidth = 105,
+
+                      Height = 40,
+
+                      Padding = new Thickness(
+                          15, 5, 15, 5
+                      ),
+
+                      Margin = new Thickness(4),
+
+                      Foreground = Brush(foreground),
+
+                      Background = Brush(background),
+
+                      BorderThickness =
+                          new Thickness(0),
+
+                      FontSize = 14,
+
+                      FontWeight =
+                          FontWeights.SemiBold
+                  };
+
+                  button.Click += (_, _) =>
+                  {
+                      try
+                      {
+                          action();
+                      }
+                      catch (Exception ex)
+                      {
+                          ShowError(ex);
+                      }
+                  };
+
+                  parent.Children.Add(button);
+
+                  return button;
+              }
+
+              private void Input(
+                  TextBox box,
+                  double width
+              )
+              {
+                  box.Width = width;
+
+                  box.Height = 36;
+
+                  box.Margin = new Thickness(5);
+
+                  box.Padding = new Thickness(7, 4, 7, 4);
+
+                  box.Background = Brush("#10131F");
+
+                  box.Foreground = White;
+
+                  box.CaretBrush = White;
+
+                  box.BorderBrush = Brush("#484E68");
+
+                  box.VerticalContentAlignment =
+                      VerticalAlignment.Center;
+
+                  box.TextAlignment =
+                      TextAlignment.Center;
+              }
+
+              private void BuildHeader()
+              {
+                  var header = Text(
+                      "LUMINA RGB",
+                      34,
+                      Accent
+                  );
+
+                  header.FontWeight =
+                      FontWeights.Bold;
+
+                  header.HorizontalAlignment =
+                      HorizontalAlignment.Center;
+
+                  root.Children.Add(header);
+
+                  var subtitle = Text(
+                      "独立灯光控制中心  ·  V3.0 Alpha 3  ·  Windows x64",
+                      14,
+                      Muted
+                  );
+
+                  subtitle.HorizontalAlignment =
+                      HorizontalAlignment.Center;
+
+                  root.Children.Add(subtitle);
+
+                  status.Text = "正在初始化…";
+
+                  status.Foreground = Green;
+
+                  status.FontSize = 15;
+
+                  status.TextWrapping =
+                      TextWrapping.Wrap;
+
+                  status.Margin =
+                      new Thickness(5, 12, 5, 12);
+
+                  status.TextAlignment =
+                      TextAlignment.Center;
+
+                  root.Children.Add(status);
+              }
+
+              private void BuildDevices()
+              {
+                  var card = Card(
+                      "01    硬件设备"
+                  );
+
+                  devices.Height = 40;
+
+                  devices.Margin = new Thickness(5);
+
+                  devices.FontSize = 15;
+
+                  devices.VerticalContentAlignment =
+                      VerticalAlignment.Center;
+
+                  devices.SelectionChanged += (_, _) =>
+                  {
+                      timer.Stop();
+
+                      DeviceChanged();
+                  };
+
+                  card.Children.Add(devices);
+
+                  details.Foreground = Muted;
+
+                  details.Margin = new Thickness(5);
+
+                  details.TextWrapping =
+                      TextWrapping.Wrap;
+
+                  card.Children.Add(details);
+
+                  var row = Row(card);
+
+                  Btn(
+                      row,
+                      "重新检测设备",
+                      () => { _ = ScanAsync(); }
+                  );
+
+                  Btn(
+                      row,
+                      "导出硬件报告",
+                      ExportReport
+                  );
+
+                  card.Children.Add(
+                      Text(
+                          "十铨 XTREEM 与七彩虹显卡专用接口尚未接入；"
+                          + "这里只列出 Windows 实际返回的灯光设备。",
+                          13,
+                          Orange
+                      )
+                  );
+              }
+
+              private void BuildColors()
+              {
+                  var card = Card(
+                      "02    快捷颜色与原版校准"
+                  );
+
+                  var row = Row(card);
+
+                  Btn(
+                      row,
+                      "纯净白",
+                      () => Preset("#FFFFFF"),
+                      "#FFFFFF",
+                      "#171717"
+                  );
+
+                  Btn(
+                      row,
+                      "暖白色",
+                      () => Preset("#FFEBD2"),
+                      "#FFEBD2",
+                      "#171717"
+                  );
+
+                  Btn(
+                      row,
+                      "暖金色",
+                      () => Preset("#FFAA32"),
+                      "#FFAA32",
+                      "#171717"
+                  );
+
+                  Btn(
+                      row,
+                      "风扇校准白",
+                      () => Preset("#FFD364"),
+                      "#FFD364",
+                      "#171717"
+                  );
+
+                  var test = Row(card);
+
+                  Btn(
+                      test,
+                      "纯红",
+                      () => Preset("#FF0000"),
+                      "#B62C43"
+                  );
+
+                  Btn(
+                      test,
+                      "纯绿",
+                      () => Preset("#00FF00"),
+                      "#16764F"
+                  );
+
+                  Btn(
+                      test,
+                      "纯蓝",
+                      () => Preset("#0000FF"),
+                      "#2859BA"
+                  );
+
+                  Btn(
+                      test,
+                      "冰蓝",
+                      () => Preset("#00C8FF"),
+                      "#137A9E"
+                  );
+
+                  Btn(
+                      test,
+                      "梦幻紫",
+                      () => Preset("#AC65FF"),
+                      "#7341B7"
+                  );
+              }
+
+              private void BuildEditor()
+              {
+                  var card = Card(
+                      "03    RGB 精细调色"
+                  );
+
+                  preview.Height = 68;
+
+                  preview.Margin = new Thickness(5, 10, 5, 10);
+
+                  preview.CornerRadius =
+                      new CornerRadius(8);
+
+                  preview.BorderThickness =
+                      new Thickness(1);
+
+                  preview.BorderBrush =
+                      Brush("#505777");
+
+                  card.Children.Add(preview);
+
+                  string[] names =
+                  {
+                      "红色 R",
+                      "绿色 G",
+                      "蓝色 B"
+                  };
+
+                  string[] colors =
+                  {
+                      "#FF7070",
+                      "#63EFA5",
+                      "#75A8FF"
+                  };
+
+                  for (int i = 0; i < 3; i++)
+                  {
+                      var grid = new Grid();
+
+                      grid.Margin =
+                          new Thickness(5, 5, 5, 5);
+
+                      grid.ColumnDefinitions.Add(
+                          new ColumnDefinition
+                          {
+                              Width = new GridLength(95)
+                          }
+                      );
+
+                      grid.ColumnDefinitions.Add(
+                          new ColumnDefinition()
+                      );
+
+                      grid.ColumnDefinitions.Add(
+                          new ColumnDefinition
+                          {
+                              Width = new GridLength(65)
+                          }
+                      );
+
+                      var label = Text(
+                          names[i],
+                          15,
+                          Brush(colors[i])
+                      );
+
+                      Grid.SetColumn(label, 0);
+
+                      grid.Children.Add(label);
+
+                      var slider = new Slider
+                      {
+                          Minimum = 0,
+
+                          Maximum = 255,
+
+                          TickFrequency = 1,
+
+                          IsSnapToTickEnabled = true,
+
+                          VerticalAlignment =
+                              VerticalAlignment.Center,
+
+                          Margin =
+                              new Thickness(5, 0, 10, 0)
+                      };
+
+                      channels[i] = slider;
+
+                      slider.ValueChanged += (_, _) =>
+                      {
+                          EditorChanged();
+                      };
+
+                      Grid.SetColumn(slider, 1);
+
+                      grid.Children.Add(slider);
+
+                      numbers[i] = Text(
+                          "255", 15, White
+                      );
+
+                      numbers[i].TextAlignment =
+                          TextAlignment.Right;
+
+                      Grid.SetColumn(numbers[i], 2);
+
+                      grid.Children.Add(numbers[i]);
+
+                      card.Children.Add(grid);
+                  }
+
+                  var row = Row(card);
+
+                  row.Children.Add(
+                      Text("HEX 色号")
+                  );
+
+                  Input(hex, 125);
+
+                  hex.MaxLength = 7;
+
+                  hex.FontSize = 16;
+
+                  row.Children.Add(hex);
+
+                  Btn(
+                      row,
+                      "应用色号",
+                      () =>
+                      {
+                          var color = Rgb.Parse(hex.Text);
+
+                          SetEditor(color, false);
+
+                          Apply(false);
+                      }
+                  );
+
+                  live.Content = "实时预览";
+
+                  live.Foreground = White;
+
+                  live.Margin =
+                      new Thickness(18, 10, 10, 10);
+
+                  live.Unchecked += (_, _) =>
+                  {
+                      timer.Stop();
+                  };
+
+                  row.Children.Add(live);
+
+                  var level = Row(card);
+
+                  level.Children.Add(Text("输出亮度"));
+
+                  brightness.Minimum = 0;
+
+                  brightness.Maximum = 100;
+
+                  brightness.TickFrequency = 1;
+
+                  brightness.IsSnapToTickEnabled = true;
+
+                  brightness.Width = 340;
+
+                  brightness.Margin =
+                      new Thickness(10);
+
+                  brightness.VerticalAlignment =
+                      VerticalAlignment.Center;
+
+                  brightness.ValueChanged += (_, _) =>
+                  {
+                      EditorChanged();
+                  };
+
+                  level.Children.Add(brightness);
+
+                  brightnessValue.Foreground = Accent;
+
+                  brightnessValue.Margin =
+                      new Thickness(10);
+
+                  level.Children.Add(brightnessValue);
+
+                  output.Foreground = Green;
+
+                  output.Margin = new Thickness(5);
+
+                  card.Children.Add(output);
+              }
+
+              private void BuildRanges()
+              {
+                  var card = Card(
+                      "04    灯珠定位与分区测试"
+                  );
+
+                  var row = Row(card);
+
+                  rangeMode.Content =
+                      "仅控制指定范围";
+
+                  rangeMode.Foreground = White;
+
+                  rangeMode.Margin =
+                      new Thickness(6, 12, 15, 5);
+
+                  row.Children.Add(rangeMode);
+
+                  row.Children.Add(
+                      Text("起始 LED")
+                  );
+
+                  Input(first, 75);
+
+                  first.Text = "0";
+
+                  row.Children.Add(first);
+
+                  row.Children.Add(
+                      Text("结束 LED")
+                  );
+
+                  Input(last, 75);
+
+                  last.Text = "0";
+
+                  row.Children.Add(last);
+
+                  var controls = Row(card);
+
+                  Btn(
+                      controls,
+                      "定位起始灯珠",
+                      Locate
+                  );
+
+                  Btn(
+                      controls,
+                      "上一颗",
+                      () => MoveLed(-1)
+                  );
+
+                  Btn(
+                      controls,
+                      "下一颗",
+                      () => MoveLed(1)
+                  );
+
+                  Btn(
+                      controls,
+                      "恢复整组控制",
+                      () =>
+                      {
+                          rangeMode.IsChecked = false;
+
+                          ResetRange();
+
+                          Apply(false);
+                      }
+                  );
+
+                  card.Children.Add(
+                      Text(
+                          "编号从 0 开始。定位时当前设备其他灯珠会熄灭，"
+                          + "目标灯珠显示红色。点击恢复整组控制即可还原当前颜色。",
+                          13,
+                          Muted
+                      )
+                  );
+              }
+
+              private void BuildActions()
+              {
+                  var card = Card(
+                      "05    灯光输出与配置"
+                  );
+
+                  var row = Row(card);
+
+                  Btn(
+                      row,
+                      "应用当前设备",
+                      () => Apply(false),
+                      "#704FC6"
+                  );
+
+                  Btn(
+                      row,
+                      "应用全部设备",
+                      () => Apply(true),
+                      "#704FC6"
+                  );
+
+                  Btn(
+                      row,
+                      "关闭当前设备",
+                      () => TurnOff(false)
+                  );
+
+                  Btn(
+                      row,
+                      "全部关闭",
+                      () => TurnOff(true),
+                      "#95394C"
+                  );
+
+                  Btn(
+                      row,
+                      "保存当前配置",
+                      SaveSettings,
+                      "#226D5A"
+                  );
+
+                  card.Children.Add(
+                      Text(
+                          "全部设备操作会影响列表中的所有 LampArray 设备，"
+                          + "可能包括键盘、鼠标等外设。",
+                          13,
+                          Orange
+                      )
+                  );
+              }
+
+              private void BuildLog()
+              {
+                  var card = Card(
+                      "06    运行日志"
+                  );
+
+                  log.Height = 150;
+
+                  log.IsReadOnly = true;
+
+                  log.TextWrapping = TextWrapping.Wrap;
+
+                  log.VerticalScrollBarVisibility =
+                      ScrollBarVisibility.Auto;
+
+                  log.Background = Brush("#10131C");
+
+                  log.Foreground = Green;
+
+                  log.BorderThickness = new Thickness(0);
+
+                  log.Padding = new Thickness(10);
+
+                  log.Margin = new Thickness(5);
+
+                  log.FontFamily =
+                      new FontFamily("Consolas");
+
+                  card.Children.Add(log);
+
+                  var footer = Text(
+                      "LUMINA RGB 3.0 Alpha 3   /   Standalone Edition",
+                      12,
+                      Muted
+                  );
+
+                  footer.HorizontalAlignment =
+                      HorizontalAlignment.Center;
+
+                  root.Children.Add(footer);
+              }
+
+              private void Log(string message)
+              {
+                  string line =
+                      $"[{DateTime.Now:HH:mm:ss}] {message}";
+
+                  history.Add(line);
+
+                  if (history.Count > 500)
+                      history.RemoveAt(0);
+
+                  log.Text = string.Join(
+                      Environment.NewLine,
+                      history
+                  );
+
+                  log.ScrollToEnd();
+              }
+
+              private void Message(
+                  string message,
+                  bool error = false
+              )
+              {
+                  status.Text = message;
+
+                  status.Foreground =
+                      error ? Orange : Green;
+
+                  Log(message);
+              }
+
+              private void ShowError(Exception ex)
+              {
+                  Message(
+                      $"操作失败：{ex.Message} " +
+                      $"(0x{ex.HResult:X8})",
+                      true
+                  );
+              }
+
+              private async Task ScanAsync()
+              {
+                  if (scanning)
+                      return;
+
+                  scanning = true;
+
+                  timer.Stop();
+
+                  devices.IsEnabled = false;
+
+                  var previous =
+                      Selected?.Id ?? settings.LastDevice;
+
+                  try
+                  {
+                      devices.ItemsSource = null;
+
+                      Message(
+                          "正在检测 Windows 灯光控制设备…"
+                      );
+
+                      await manager.ScanAsync();
+
+                      foreach (var message in manager.Messages)
+                          Log(message);
+
+                      devices.ItemsSource = manager.Devices;
+
+                      var selected =
+                          manager.Devices.FirstOrDefault(
+                              d => d.Id == previous
+                          );
+
+                      if (selected != null)
+                          devices.SelectedItem = selected;
+                      else if (manager.Devices.Count > 0)
+                          devices.SelectedIndex = 0;
+
+                      if (manager.Devices.Count == 0)
+                      {
+                          Message(
+                              "未发现可打开的 LampArray 设备",
+                              true
+                          );
+
+                          details.Text =
+                              "请检查 Windows 动态光效设置。";
+
+                          return;
+                      }
+
+                      Message(
+                          $"已打开 {manager.Devices.Count} 个灯光设备，"
+                          + "等待应用颜色"
+                      );
+                  }
+                  catch (Exception ex)
+                  {
+                      ShowError(ex);
+                  }
+                  finally
+                  {
+                      scanning = false;
+
+                      devices.IsEnabled = true;
+                  }
+              }
+
+              private void DeviceChanged()
+              {
+                  var d = Selected;
+
+                  rangeMode.IsChecked = false;
+
+                  if (d == null)
+                  {
+                      details.Text =
+                          "当前没有选中的设备";
+
+                      return;
+                  }
+
+                  try
+                  {
+                      details.Text =
+                          $"VID：{d.Vid:X4}     " +
+                          $"PID：{d.Pid:X4}     " +
+                          $"LED：{d.Count}     " +
+                          $"类型：{d.Array.LampArrayKind}     " +
+                          $"接口启用：{d.Array.IsEnabled}";
+
+                      ResetRange();
+
+                      Log($"选择设备：{d}");
+                  }
+                  catch (Exception ex)
+                  {
+                      ShowError(ex);
+                  }
+              }
+
+              private void ResetRange()
+              {
+                  first.Text = "0";
+
+                  last.Text = Math.Max(
+                      0,
+                      (Selected?.Count ?? 1) - 1
+                  ).ToString();
+              }
+
+              private Rgb CurrentColor()
+              {
+                  return new Rgb(
+                      (byte)channels[0].Value,
+                      (byte)channels[1].Value,
+                      (byte)channels[2].Value
+                  );
+              }
+
+              private Rgb OutputColor()
+              {
+                  return CurrentColor().Scale(
+                      (int)brightness.Value
+                  );
+              }
+
+              private void SetEditor(
+                  Rgb color,
+                  bool autoPreview
+              )
+              {
+                  bool previous = updating;
+
+                  updating = true;
+
+                  channels[0].Value = color.R;
+
+                  channels[1].Value = color.G;
+
+                  channels[2].Value = color.B;
+
+                  updating = previous;
+
+                  RefreshPreview();
+
+                  if (autoPreview &&
+                      !updating &&
+                      live.IsChecked == true)
+                  {
+                      timer.Stop();
+
+                      timer.Start();
+                  }
+              }
+
+              private void RefreshPreview()
+              {
+                  var c = CurrentColor();
+
+                  var result = OutputColor();
+
+                  numbers[0].Text = c.R.ToString();
+
+                  numbers[1].Text = c.G.ToString();
+
+                  numbers[2].Text = c.B.ToString();
+
+                  hex.Text = c.Hex;
+
+                  brightnessValue.Text =
+                      $"{(int)brightness.Value}%";
+
+                  preview.Background =
+                      new SolidColorBrush(
+                          Color.FromRgb(
+                              result.R,
+                              result.G,
+                              result.B
+                          )
+                      );
+
+                  output.Text =
+                      $"实际输出：{result.Hex}    " +
+                      $"RGB({result.R}, {result.G}, {result.B})";
+              }
+
+              private void EditorChanged()
+              {
+                  if (updating)
+                      return;
+
+                  RefreshPreview();
+
+                  timer.Stop();
+
+                  if (live.IsChecked == true)
+                      timer.Start();
+              }
+
+              private void Preset(string value)
+              {
+                  timer.Stop();
+
+                  SetEditor(
+                      Rgb.Parse(value),
+                      false
+                  );
+
+                  Apply(false);
+              }
+
+              private (int Start, int End) ReadRange(
+                  LightDevice d
+              )
+              {
+                  if (!int.TryParse(
+                          first.Text, out int start
+                      ) ||
+                      !int.TryParse(
+                          last.Text, out int end
+                      ) ||
+                      start < 0 ||
+                      end < start ||
+                      end >= d.Count)
+                  {
+                      throw new ArgumentException(
+                          $"有效灯珠范围：0 到 {d.Count - 1}"
+                      );
+                  }
+
+                  return (start, end);
+              }
+
+              private LightDevice[] Targets(bool all)
+              {
+                  if (scanning)
+                      throw new InvalidOperationException(
+                          "正在检测设备，请稍后再试"
+                      );
+
+                  if (all)
+                  {
+                      if (manager.Devices.Count == 0)
+                          throw new InvalidOperationException(
+                              "没有可控制设备"
+                          );
+
+                      return manager.Devices.ToArray();
+                  }
+
+                  var selected = Selected;
+
+                  if (selected == null)
+                      throw new InvalidOperationException(
+                          "请先选择灯光设备"
+                      );
+
+                  return new[] { selected };
+              }
+
+              private void Apply(bool all)
+              {
+                  timer.Stop();
+
+                  try
+                  {
+                      var targets = Targets(all);
+
+                      var color = OutputColor();
+
+                      int sent = 0;
+
+                      int failed = 0;
+
+                      foreach (var d in targets)
+                      {
+                          try
+                          {
+                              if (!all &&
+                                  rangeMode.IsChecked == true)
+                              {
+                                  var range = ReadRange(d);
+
+                                  d.SetRange(
+                                      range.Start,
+                                      range.End,
+                                      color
+                                  );
+                              }
+                              else
+                              {
+                                  d.SetAll(color);
+                              }
+
+                              sent++;
+
+                              Log(
+                                  $"{d.DisplayName} → {color.Hex}"
+                              );
+                          }
+                          catch (Exception ex)
+                          {
+                              failed++;
+
+                              Log(
+                                  $"{d.DisplayName}：{ex.Message}"
+                              );
+                          }
+                      }
+
+                      Message(
+                          $"已提交 {sent} 个设备，失败 {failed} 个"
+                          + $" · {color.Hex}",
+                          failed > 0
+                      );
+                  }
+                  catch (Exception ex)
+                  {
+                      ShowError(ex);
+                  }
+              }
+
+              private void TurnOff(bool all)
+              {
+                  timer.Stop();
+
+                  var targets = Targets(all);
+
+                  int success = 0;
+
+                  foreach (var d in targets)
+                  {
+                      try
+                      {
+                          d.SetAll(new Rgb(0, 0, 0));
+
+                          success++;
+                      }
+                      catch (Exception ex)
+                      {
+                          Log(
+                              $"{d.DisplayName}：{ex.Message}"
+                          );
+                      }
+                  }
+
+                  Message(
+                      $"已提交关闭指令：{success}/{targets.Length}",
+                      success != targets.Length
+                  );
+              }
+
+              private void Locate()
+              {
+                  timer.Stop();
+
+                  var d = Targets(false)[0];
+
+                  if (!int.TryParse(
+                          first.Text, out int index
+                      ) ||
+                      index < 0 ||
+                      index >= d.Count)
+                  {
+                      throw new ArgumentException(
+                          $"灯珠编号应为 0 到 {d.Count - 1}"
+                      );
+                  }
+
+                  var frame = Rgb.CreateSolidFrame(
+                      new Rgb(0, 0, 0),
+                      d.Count
+                  );
+
+                  frame[index] = new Rgb(255, 0, 0);
+
+                  d.SetFrame(frame);
+
+                  Message(
+                      $"正在定位 LED {index}，目标颜色为红色"
+                  );
+              }
+
+              private void MoveLed(int delta)
+              {
+                  var d = Targets(false)[0];
+
+                  if (!int.TryParse(
+                          first.Text, out int index
+                      ))
+                      index = 0;
+
+                  index = Math.Clamp(
+                      index + delta,
+                      0,
+                      d.Count - 1
+                  );
+
+                  first.Text = index.ToString();
+
+                  last.Text = index.ToString();
+
+                  Locate();
+              }
+
+              private void SaveSettings()
+              {
+                  if (configError)
+                  {
+                      var answer = MessageBox.Show(
+                          "原配置读取异常。是否备份原配置并保存新配置？",
+                          "LUMINA RGB",
+                          MessageBoxButton.YesNo,
+                          MessageBoxImage.Warning
+                      );
+
+                      if (answer != MessageBoxResult.Yes)
+                          return;
+                  }
+
+                  settings.Color = CurrentColor().Hex;
+
+                  settings.Brightness =
+                      (int)brightness.Value;
+
+                  settings.LivePreview =
+                      live.IsChecked == true;
+
+                  settings.LastDevice =
+                      Selected?.Id ?? "";
+
+                  Storage.Save(settings);
+
+                  configError = false;
+
+                  Message(
+                      "配置保存成功：" + Storage.FileName
+                  );
+              }
+
+              private void ExportReport()
+              {
+                  var dialog = new SaveFileDialog
+                  {
+                      Title = "导出 LUMINA 硬件报告",
+
+                      FileName =
+                          "LUMINA-Alpha3-Report.txt",
+
+                      Filter = "文本文件 (*.txt)|*.txt"
+                  };
+
+                  if (dialog.ShowDialog() != true)
+                      return;
+
+                  var sb = new StringBuilder();
+
+                  sb.AppendLine(
+                      "LUMINA RGB V3.0 Alpha 3"
+                  );
+
+                  sb.AppendLine(
+                      $"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}"
+                  );
+
+                  sb.AppendLine(
+                      $"系统：{Environment.OSVersion}"
+                  );
+
+                  sb.AppendLine(
+                      $"64位进程：{Environment.Is64BitProcess}"
+                  );
+
+                  sb.AppendLine();
+
+                  sb.AppendLine(
+                      "=== Windows LampArray ==="
+                  );
+
+                  sb.AppendLine(
+                      $"设备数量：{manager.Devices.Count}"
+                  );
+
+                  foreach (var d in manager.Devices)
+                  {
+                      sb.AppendLine();
+
+                      try
+                      {
+                          sb.AppendLine(
+                              $"Name: {d.Name}"
+                          );
+
+                          sb.AppendLine(
+                              $"VID: {d.Vid:X4}"
+                          );
+
+                          sb.AppendLine(
+                              $"PID: {d.Pid:X4}"
+                          );
+
+                          sb.AppendLine(
+                              $"LED Count: {d.Count}"
+                          );
+
+                          sb.AppendLine(
+                              $"Kind: {d.Array.LampArrayKind}"
+                          );
+
+                          sb.AppendLine(
+                              $"Enabled: {d.Array.IsEnabled}"
+                          );
+
+                          sb.AppendLine(
+                              $"Brightness: {d.Array.BrightnessLevel}"
+                          );
+
+                          sb.AppendLine(
+                              $"MinUpdateInterval: " +
+                              $"{d.Array.MinUpdateInterval}"
+                          );
+
+                          sb.AppendLine(
+                              $"ASUS AURA Match: {d.IsAura}"
+                          );
+
+                          sb.AppendLine(
+                              "--- Lamp information ---"
+                          );
+
+                          int limit = Math.Min(
+                              d.Count, 512
+                          );
+
+                          for (int i = 0; i < limit; i++)
+                          {
+                              try
+                              {
+                                  var info =
+                                      d.Array.GetLampInfo(i);
+
+                                  var p = info.Position;
+
+                                  sb.AppendLine(
+                                      $"LED {i}: " +
+                                      $"X={p.X}, " +
+                                      $"Y={p.Y}, " +
+                                      $"Z={p.Z}, " +
+                                      $"Purposes={info.Purposes}"
+                                  );
+                              }
+                              catch (Exception ex)
+                              {
+                                  sb.AppendLine(
+                                      $"LED {i}: {ex.Message}"
+                                  );
+                              }
+                          }
+                      }
+                      catch (Exception ex)
+                      {
+                          sb.AppendLine(
+                              $"读取失败：{ex.Message}"
+                          );
+                      }
+                  }
+
+                  sb.AppendLine();
+
+                  sb.AppendLine(
+                      "=== 专用适配器状态 ==="
+                  );
+
+                  sb.AppendLine(
+                      "ENE DRAM: Not implemented"
+                  );
+
+                  sb.AppendLine(
+                      "COLORFUL GPU: Not implemented"
+                  );
+
+                  sb.AppendLine();
+
+                  sb.AppendLine(
+                      "=== 运行日志 ==="
+                  );
+
+                  foreach (string line in history)
+                      sb.AppendLine(line);
+
+                  File.WriteAllText(
+                      dialog.FileName,
+                      sb.ToString(),
+                      new UTF8Encoding(true)
+                  );
+
+                  Message("硬件报告已导出");
+              }
+          }
+          '@ | Set-Content src/MainWindow.cs -Encoding utf8
+
+      - name: Verify generated source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $files = @(
+              "src/Lumina.csproj",
+              "src/app.manifest",
+              "src/Program.cs",
+              "src/Engine.cs",
+              "src/Hardware.cs",
+              "src/MainWindow.cs"
+          )
+
+          foreach ($file in $files) {
+              if (!(Test-Path $file)) {
+                  throw "Missing source: $file"
+              }
+
+              $count = (Get-Content $file).Count
+
+              Write-Host "$file : $count lines"
+          }
+
+      - name: Restore dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          dotnet restore src/Lumina.csproj -r win-x64
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Restore failed"
+          }
+
+      - name: Compile standalone EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          dotnet publish src/Lumina.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            --no-restore `
+            -o release
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Publish failed"
+          }
+
+          Get-ChildItem release
+
+      - name: Verify EXE and execute self-test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $exe = "release/LUMINA-RGB.exe"
+
+          if (!(Test-Path $exe)) {
+              throw "LUMINA-RGB.exe not found"
+          }
+
+          $process = Start-Process `
+            -FilePath (Resolve-Path $exe).Path `
+            -ArgumentList "--self-test" `
+            -Wait `
+            -PassThru
+
+          if ($process.ExitCode -ne 0) {
+              throw "Self-test failed: $($process.ExitCode)"
+          }
+
+          $hash = Get-FileHash $exe -Algorithm SHA256
+
+          "$($hash.Hash)  LUMINA-RGB.exe" |
+            Set-Content release/SHA256.txt -Encoding utf8
+
+          $size = (Get-Item $exe).Length / 1MB
+
+          Write-Host "======================================"
+          Write-Host "LUMINA RGB V3.0 Alpha 3"
+          Write-Host "Standalone EXE: PASSED"
+          Write-Host "RGB calculation: PASSED"
+          Write-Host "HEX validation: PASSED"
+          Write-Host "Brightness calculation: PASSED"
+          Write-Host "10 LED frame generation: PASSED"
+          Write-Host "Configuration serialization: PASSED"
+          Write-Host "Physical hardware test: NOT RUN"
+          Write-Host "Size: $([math]::Round($size, 2)) MB"
+          Write-Host "SHA256: $($hash.Hash)"
+          Write-Host "======================================"
+
+      - name: Upload LUMINA RGB standalone EXE
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha1-Windows
-          path: output/*.exe
+          name: LUMINA-RGB-V3.0-Alpha3-Windows-x64
+          path: |
+            release/LUMINA-RGB.exe
+            release/SHA256.txt
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload complete source
+      - name: Upload LUMINA RGB source
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha1-Source
+          name: LUMINA-RGB-V3.0-Alpha3-Source
           path: |
-            LuminaInspector.cs
-            app.manifest
+            src/*.cs
+            src/*.csproj
+            src/app.manifest
           if-no-files-found: error
           retention-days: 30
