@@ -1,4 +1,4 @@
-name: LUMINA RGB V3.0 Alpha 5 Native
+name: LUMINA RGB V3.0 Alpha 5.1 Native
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    name: Build LUMINA RGB Alpha 5 Windows x64
+    name: Build LUMINA RGB Alpha 5.1 Windows x64
     runs-on: windows-2022
     timeout-minutes: 240
 
@@ -17,6 +17,11 @@ jobs:
       ENGINE_COMMIT: 8e16de27858cf2be6af54a33ce003df74cb9fd3e
 
     steps:
+
+      - name: Initialize Python for source generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Install Qt 6.8.3
         uses: jurplel/install-qt-action@v4
@@ -3720,6 +3725,1028 @@ jobs:
             engine/LuminaNative.cpp `
             -Encoding utf8
 
+      - name: Apply Alpha 5.1 core diagnostics
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+
+          print("LUMINA_ALPHA51_DIAGNOSTICS")
+
+          native = Path("engine/LuminaNative.cpp")
+
+          cpp = native.read_text(
+              encoding="utf-8-sig"
+          )
+
+          def replace_once(text, old, new, description):
+              count = text.count(old)
+
+              if count != 1:
+                  raise RuntimeError(
+                      f"{description}: expected 1 match, got {count}"
+                  )
+
+              print("PATCH:", description)
+
+              return text.replace(old, new, 1)
+
+          cpp = replace_once(
+              cpp,
+              "#include <functional>",
+              r"""
+          #include <functional>
+          #include <future>
+          #include <chrono>
+          #include <exception>
+
+          #include <QEventLoop>
+          #include <QElapsedTimer>
+          #include <QMutex>
+          #include <QMutexLocker>
+          #include <QFileInfo>
+          #include <QTextStream>
+          #include <QThread>
+          """,
+              "Diagnostic headers"
+          )
+
+          support = r"""
+          static QMutex luminaLogMutex;
+
+          static void coreLog(const QString& text)
+          {
+              QMutexLocker<QMutex> guard(
+                  &luminaLogMutex
+              );
+
+              QString path =
+                  configFolder() + "/LuminaCore.log";
+
+              QFile file(path);
+
+              if(!file.open(
+                  QIODevice::WriteOnly |
+                  QIODevice::Append |
+                  QIODevice::Text
+              ))
+              {
+                  return;
+              }
+
+              QString line =
+                  QDateTime::currentDateTime()
+                      .toString("yyyy-MM-dd HH:mm:ss.zzz")
+                  + " [PID "
+                  + QString::number(
+                      QCoreApplication::applicationPid()
+                  )
+                  + "] "
+                  + text
+                  + "\n";
+
+              file.write(line.toUtf8());
+
+              file.flush();
+
+              file.close();
+          }
+
+          void LuminaEngineTrace(const char* text)
+          {
+              if(text)
+              {
+                  coreLog(
+                      QString::fromUtf8(text)
+                  );
+              }
+          }
+
+          static QString elevationState()
+          {
+          #ifdef _WIN32
+
+              HANDLE token = nullptr;
+
+              if(!OpenProcessToken(
+                  GetCurrentProcess(),
+                  TOKEN_QUERY,
+                  &token
+              ))
+              {
+                  return "UNKNOWN";
+              }
+
+              TOKEN_ELEVATION elevation{};
+
+              DWORD size = 0;
+
+              BOOL success = GetTokenInformation(
+                  token,
+                  TokenElevation,
+                  &elevation,
+                  sizeof(elevation),
+                  &size
+              );
+
+              CloseHandle(token);
+
+              if(!success)
+                  return "UNKNOWN";
+
+              return elevation.TokenIsElevated
+                  ? "YES"
+                  : "NO";
+
+          #else
+
+              return "UNKNOWN";
+
+          #endif
+          }
+
+          static void startDiagnosticSession(
+              bool silent
+          )
+          {
+              QString path =
+                  configFolder() + "/LuminaCore.log";
+
+              QFileInfo logInfo(path);
+
+              if(logInfo.exists() &&
+                 logInfo.size() > 4 * 1024 * 1024)
+              {
+                  QString old =
+                      configFolder() +
+                      "/LuminaCore.previous.log";
+
+                  QFile::remove(old);
+
+                  QFile::rename(path, old);
+              }
+
+              coreLog(
+                  "========================================"
+              );
+
+              coreLog(
+                  "LUMINA RGB V3.0 Alpha 5.1 Native"
+              );
+
+              coreLog(
+                  "Engine: 8e16de27858cf2be6af54a33ce003df74cb9fd3e"
+              );
+
+              coreLog(
+                  "OS: " +
+                  QSysInfo::prettyProductName()
+              );
+
+              coreLog(
+                  "Architecture: " +
+                  QSysInfo::currentCpuArchitecture()
+              );
+
+              coreLog(
+                  "Elevated: " +
+                  elevationState()
+              );
+
+              coreLog(
+                  QString("Silent: %1")
+                      .arg(silent ? "YES" : "NO")
+              );
+
+              QString runtime =
+                  QCoreApplication::
+                      applicationDirPath();
+
+              QStringList required{
+                  "PawnIOLib.dll",
+                  "SmbusPIIX4.bin",
+                  "libusb-1.0.dll",
+                  "Qt6Core.dll",
+                  "Qt6Gui.dll",
+                  "Qt6Widgets.dll"
+              };
+
+              for(const auto& name : required)
+              {
+                  bool exists =
+                      QFileInfo::exists(
+                          runtime + "/" + name
+                      );
+
+                  coreLog(
+                      QString("Component %1: %2")
+                          .arg(name)
+                          .arg(exists ? "FOUND" : "MISSING")
+                  );
+              }
+
+              coreLog(
+                  "Target: ASUS ROG STRIX B850-G GAMING WIFI S"
+              );
+
+              coreLog(
+                  "Target: TEAMGROUP XTREEM DDR5 x2"
+              );
+
+              coreLog(
+                  "Target: Colorful RTX 5080 Ultra W OC"
+              );
+          }
+
+          static QString configFile()
+          """
+
+          cpp = replace_once(
+              cpp,
+              "static QString configFile()",
+              support,
+              "Persistent hardware startup log"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "QProgressDialog progress(",
+              """startDiagnosticSession(silent);
+
+              QProgressDialog progress(""",
+              "Start diagnostic session"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "progress.setMinimumWidth(420);",
+              """progress.setMinimumWidth(500);
+
+              progress.setWindowFlag(
+                  Qt::WindowCloseButtonHint,
+                  false
+              );
+
+              progress.setAutoClose(false);
+
+              progress.setAutoReset(false);""",
+              "Startup progress window"
+          )
+
+          startup_pattern = re.compile(
+              r"ResourceManager\*\s+manager\s*=\s*"
+              r"ResourceManager::get\(\);\s*"
+              r"try\s*\{\s*"
+              r"manager->Initialize\(\s*"
+              r"false,\s*true,\s*false,\s*false,\s*false\s*"
+              r"\);\s*"
+              r"manager->WaitForInitialization\(\);\s*"
+              r"manager->WaitForDetection\(\);\s*"
+              r"\}"
+          )
+
+          startup_matches = list(
+              startup_pattern.finditer(cpp)
+          )
+
+          if len(startup_matches) != 1:
+              raise RuntimeError(
+                  "Startup sequence patch mismatch"
+              )
+
+          startup = r"""
+          ResourceManager* manager = nullptr;
+
+          try
+          {
+              coreLog("ResourceManager::get BEGIN");
+
+              manager = ResourceManager::get();
+
+              coreLog("ResourceManager::get END");
+
+              if(!manager)
+              {
+                  throw std::runtime_error(
+                      "Resource manager unavailable"
+                  );
+              }
+
+              coreLog("Initialize BEGIN");
+
+              manager->Initialize(
+                  false,
+                  true,
+                  false,
+                  false,
+                  false
+              );
+
+              coreLog("Initialize returned");
+
+              auto waitTask = std::async(
+                  std::launch::async,
+                  [manager]()
+              {
+                  coreLog(
+                      "WaitForInitialization BEGIN"
+                  );
+
+                  manager->WaitForInitialization();
+
+                  coreLog(
+                      "WaitForInitialization END"
+                  );
+
+                  coreLog(
+                      "WaitForDetection BEGIN"
+                  );
+
+                  manager->WaitForDetection();
+
+                  coreLog(
+                      "WaitForDetection END"
+                  );
+              });
+
+              QEventLoop waitLoop;
+
+              QTimer waitTimer;
+
+              QElapsedTimer elapsed;
+
+              elapsed.start();
+
+              qint64 lastLog = -1;
+
+              bool slowReported = false;
+
+              QObject::connect(
+                  &waitTimer,
+                  &QTimer::timeout,
+                  &waitLoop,
+                  [&]()
+              {
+                  auto taskState =
+                      waitTask.wait_for(
+                          std::chrono::milliseconds(0)
+                      );
+
+                  if(taskState ==
+                      std::future_status::ready)
+                  {
+                      waitLoop.quit();
+
+                      return;
+                  }
+
+                  qint64 seconds =
+                      elapsed.elapsed() / 1000;
+
+                  if(seconds != lastLog &&
+                     seconds % 5 == 0)
+                  {
+                      lastLog = seconds;
+
+                      coreLog(
+                          QString(
+                              "Detection waiting: %1 seconds"
+                          ).arg(seconds)
+                      );
+                  }
+
+                  if(!silent)
+                  {
+                      QString text =
+                          QString(
+                              "正在检测主板、内存和显卡…\n"
+                              "已等待 %1 秒"
+                          ).arg(seconds);
+
+                      if(seconds >= 30)
+                      {
+                          text +=
+                              "\n硬件检测耗时较长，"
+                              "诊断日志已保存。";
+                      }
+
+                      progress.setLabelText(text);
+                  }
+
+                  if(seconds >= 30 &&
+                     !slowReported)
+                  {
+                      slowReported = true;
+
+                      coreLog(
+                          "WARNING: detection exceeds 30 seconds"
+                      );
+
+                      if(!silent)
+                      {
+                          progress.setWindowTitle(
+                              "LUMINA RGB Alpha 5.1"
+                              " - 等待硬件响应"
+                          );
+                      }
+                  }
+              });
+
+              waitTimer.start(200);
+
+              waitLoop.exec(
+                  QEventLoop::ExcludeUserInputEvents
+              );
+
+              waitTimer.stop();
+
+              waitTask.get();
+
+              coreLog(
+                  "Hardware initialization completed"
+              );
+
+              int rawDevices = 0;
+
+              int ramMatches = 0;
+
+              for(auto* device :
+                  manager->GetRGBControllerInterfaces())
+              {
+                  if(!device)
+                      continue;
+
+                  ++rawDevices;
+
+                  bool ram = targetRam(device);
+
+                  if(ram)
+                      ++ramMatches;
+
+                  coreLog(
+                      QString(
+                          "DEVICE name=[%1] "
+                          "location=[%2] "
+                          "firmware=[%3]"
+                      )
+                      .arg(
+                          QString::fromStdString(
+                              device->GetName()
+                          )
+                      )
+                      .arg(
+                          QString::fromStdString(
+                              device->GetLocation()
+                          )
+                      )
+                      .arg(
+                          QString::fromStdString(
+                              device->GetVersion()
+                          )
+                      )
+                  );
+
+                  coreLog(
+                      QString(
+                          "DEVICE type=%1 "
+                          "zones=%2 direct=%3 "
+                          "hidden=%4 ramMatch=%5"
+                      )
+                      .arg(
+                          static_cast<int>(
+                              device->GetDeviceType()
+                          )
+                      )
+                      .arg(
+                          device->GetZoneCount()
+                      )
+                      .arg(
+                          directMode(device)
+                      )
+                      .arg(
+                          device->GetHidden() ? 1 : 0
+                      )
+                      .arg(
+                          ram ? 1 : 0
+                      )
+                  );
+
+                  for(unsigned int z = 0;
+                      z < device->GetZoneCount();
+                      ++z)
+                  {
+                      coreLog(
+                          QString(
+                              "ZONE %1 name=[%2] LEDs=%3"
+                          )
+                          .arg(z)
+                          .arg(
+                              QString::fromStdString(
+                                  device->GetZoneName(z)
+                              )
+                          )
+                          .arg(
+                              device->GetZoneLEDsCount(z)
+                          )
+                      );
+                  }
+              }
+
+              coreLog(
+                  QString(
+                      "Raw controllers: %1"
+                  ).arg(rawDevices)
+              );
+
+              coreLog(
+                  QString(
+                      "Matched RAM controllers: %1 / 2"
+                  ).arg(ramMatches)
+              );
+
+              if(ramMatches < 2)
+              {
+                  coreLog(
+                      "WARNING: target RAM missing"
+                  );
+              }
+          }
+          """
+
+          match = startup_matches[0]
+
+          cpp = (
+              cpp[:match.start()]
+              + startup
+              + cpp[match.end():]
+          )
+
+          print("PATCH: Responsive startup wait")
+
+          cpp = replace_once(
+              cpp,
+              "#include <exception>",
+              "#include <exception>\n#include <stdexcept>",
+              "Standard exception support"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "catch(const std::exception& ex)\n    {",
+              """catch(const std::exception& ex)
+              {
+                  coreLog(
+                      "Startup exception: " +
+                      QString::fromUtf8(ex.what())
+                  );""",
+              "Startup exception log"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "LuminaWindow window(manager);",
+              """coreLog("LuminaWindow construction BEGIN");
+
+              LuminaWindow window(manager);
+
+              coreLog("LuminaWindow construction END");""",
+              "Window construction diagnostics"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "int result = app.exec();",
+              """coreLog("Qt main event loop BEGIN");
+
+              int result = app.exec();
+
+              coreLog("Qt main event loop END");""",
+              "Qt event loop diagnostics"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "DetectionManager::get()->Cleanup();",
+              """coreLog("Hardware cleanup BEGIN");
+
+              DetectionManager::get()->Cleanup();
+
+              coreLog("Hardware cleanup END");""",
+              "Shutdown diagnostics"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "targets = discover();",
+              """targets = discover();
+
+                  int onlineRam = 0;
+
+                  for(const auto& t : targets)
+                  {
+                      if(t.ram)
+                          ++onlineRam;
+                  }
+
+                  if(manager)
+                  {
+                      coreLog(
+                          QString(
+                              "Matched zones=%1/7 RAM=%2/2"
+                          )
+                          .arg(targets.size())
+                          .arg(onlineRam)
+                      );
+                  }""",
+              "Matched zone statistics"
+          )
+
+          status_pattern = re.compile(
+              r'message\(\s*'
+              r'QString\(\s*'
+              r'"已提交 %1 个区域 · 跳过 %2 个"\s*'
+              r'\)\.arg\(submitted\)\s*'
+              r'\.arg\(skipped\),\s*'
+              r'skipped > 0\s*'
+              r'\);'
+          )
+
+          status_matches = list(
+              status_pattern.finditer(cpp)
+          )
+
+          if len(status_matches) != 1:
+              raise RuntimeError(
+                  "Status message patch mismatch"
+              )
+
+          status_code = r"""
+          int ramOnline = 0;
+
+          for(const auto& t : targets)
+          {
+              if(t.ram)
+                  ++ramOnline;
+          }
+
+          QString resultText =
+              QString(
+                  "已提交 %1 个区域 · 跳过 %2 个"
+              )
+              .arg(submitted)
+              .arg(skipped);
+
+          if(ramOnline < 2)
+          {
+              resultText +=
+                  QString(
+                      " · 内存 %1/2 在线"
+                  ).arg(ramOnline);
+          }
+          else if(targets.size() == 7)
+          {
+              resultText +=
+                  " · 全部 7 个区域在线";
+          }
+
+          message(
+              resultText,
+              skipped > 0 ||
+              targets.size() != 7
+          );
+
+          coreLog(
+              QString(
+                  "Output complete: submitted=%1 "
+                  "skipped=%2 onlineRAM=%3"
+              )
+              .arg(submitted)
+              .arg(skipped)
+              .arg(ramOnline)
+          );
+          """
+
+          match = status_matches[0]
+
+          cpp = (
+              cpp[:match.start()]
+              + status_code
+              + cpp[match.end():]
+          )
+
+          print("PATCH: Missing RAM status notification")
+
+          cpp = replace_once(
+              cpp,
+              "void configureHeaders()\n    {",
+              """void configureHeaders()
+              {
+                  if(manager)
+                      coreLog("Configure ARGB headers BEGIN");""",
+              "ARGB initialization diagnostics"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "manager->RescanDevices();",
+              """coreLog("Manual rescan BEGIN");
+
+                      manager->RescanDevices();""",
+              "Manual rescan diagnostics"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "if(change)\n            d->SetActiveMode(mode);",
+              """if(change)
+                  {
+                      coreLog(
+                          "SetActiveMode BEGIN: " +
+                          job.target.key
+                      );
+
+                      d->SetActiveMode(mode);
+
+                      coreLog(
+                          "SetActiveMode END: " +
+                          job.target.key
+                      );
+                  }""",
+              "Device mode transition log"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "current->UpdateZoneLEDs(",
+              """coreLog(
+                              "UpdateZoneLEDs BEGIN: " +
+                              job.target.key
+                          );
+
+                          current->UpdateZoneLEDs(""",
+              "Device write begin log"
+          )
+
+          cpp = replace_once(
+              cpp,
+              "++submitted;",
+              """coreLog(
+                              "UpdateZoneLEDs END: " +
+                              job.target.key
+                          );
+
+                          ++submitted;""",
+              "Device write completion log"
+          )
+
+          cpp = cpp.replace(
+              "LUMINA RGB V3.0 Alpha 5",
+              "LUMINA RGB V3.0 Alpha 5.1"
+          )
+
+          cpp = cpp.replace(
+              "LUMINA RGB V3.0 Alpha 5.1.1",
+              "LUMINA RGB V3.0 Alpha 5.1"
+          )
+
+          cpp = cpp.replace(
+              "V3.0 Alpha 5 Native",
+              "V3.0 Alpha 5.1 Native"
+          )
+
+          cpp = cpp.replace(
+              "LUMINA RGB Alpha 5\"",
+              "LUMINA RGB Alpha 5.1\""
+          )
+
+          cpp = cpp.replace(
+              "3.0.0-alpha.5\"",
+              "3.0.0-alpha.5.1\""
+          )
+
+          native.write_text(
+              cpp,
+              encoding="utf-8"
+          )
+
+          print("Native diagnostics source generated")
+
+          ene_path = Path(
+              "engine/Controllers/"
+              "ENESMBusController/"
+              "ENESMBusControllerDetect.cpp"
+          )
+
+          ene = ene_path.read_text(
+              encoding="utf-8-sig"
+          )
+
+          ene_function = re.search(
+              r"DetectedControllers\s+"
+              r"DetectENESMBusDRAMControllers"
+              r"\s*\([^)]*\)\s*\{",
+              ene
+          )
+
+          if not ene_function:
+              raise RuntimeError(
+                  "ENE DRAM detection function missing"
+              )
+
+          start = ene_function.start()
+
+          end_marker = re.search(
+              r"return\s*\(\s*detected_controllers\s*\)"
+              r"\s*;\s*\}",
+              ene[ene_function.end():]
+          )
+
+          if not end_marker:
+              raise RuntimeError(
+                  "ENE DRAM detection return missing"
+              )
+
+          end = (
+              ene_function.end()
+              + end_marker.end()
+          )
+
+          block = ene[start:end]
+
+          prefix = r"""
+          #include <cstdio>
+
+          extern void LuminaEngineTrace(
+              const char* text
+          );
+
+          """
+
+          brace = block.find("{")
+
+          trace_begin = r"""
+              LuminaEngineTrace(
+                  "ENE DRAM detector BEGIN"
+              );
+
+              {
+                  char message[160]{};
+
+                  std::snprintf(
+                      message,
+                      sizeof(message),
+                      "ENE DRAM: available buses=%zu",
+                      buses.size()
+                  );
+
+                  LuminaEngineTrace(message);
+              }
+          """
+
+          block = (
+              block[:brace + 1]
+              + trace_begin
+              + block[brace + 1:]
+          )
+
+          bus_marker = re.search(
+              r"IF_DRAM_SMBUS"
+              r"\s*\([^)]*\)\s*\{",
+              block
+          )
+
+          if not bus_marker:
+              raise RuntimeError(
+                  "ENE DRAM bus condition not found"
+              )
+
+          bus_trace = r"""
+                      {
+                          char message[200]{};
+
+                          std::snprintf(
+                              message,
+                              sizeof(message),
+                              "ENE DRAM: eligible bus=%u",
+                              static_cast<unsigned int>(bus)
+                          );
+
+                          LuminaEngineTrace(message);
+                      }
+          """
+
+          block = (
+              block[:bus_marker.end()]
+              + bus_trace
+              + block[bus_marker.end():]
+          )
+
+          return_marker = re.search(
+              r"return\s*\(\s*detected_controllers\s*\)"
+              r"\s*;",
+              block
+          )
+
+          if not return_marker:
+              raise RuntimeError(
+                  "ENE DRAM return statement missing"
+              )
+
+          trace_end = r"""
+              {
+                  char message[200]{};
+
+                  std::snprintf(
+                      message,
+                      sizeof(message),
+                      "ENE DRAM detector END: controllers=%zu",
+                      detected_controllers.size()
+                  );
+
+                  LuminaEngineTrace(message);
+              }
+
+          """
+
+          block = (
+              block[:return_marker.start()]
+              + trace_end
+              + block[return_marker.start():]
+          )
+
+          ene = (
+              ene[:start]
+              + prefix
+              + block
+              + ene[end:]
+          )
+
+          ene_path.write_text(
+              ene,
+              encoding="utf-8"
+          )
+
+          print("PATCH: ENE DRAM detector diagnostics")
+
+          project = Path("engine/OpenRGB.pro")
+
+          pro = project.read_text(
+              encoding="utf-8-sig"
+          )
+
+          pro += (
+              "\n"
+              "# LUMINA Alpha 5.1 diagnostics\n"
+              "win32:LIBS += -ladvapi32\n"
+          )
+
+          project.write_text(
+              pro,
+              encoding="utf-8"
+          )
+
+          required = [
+              "LuminaEngineTrace",
+              "startDiagnosticSession",
+              "WaitForInitialization BEGIN",
+              "WaitForDetection BEGIN",
+              "waitTask.get()",
+              "QEventLoop waitLoop",
+              "TokenElevation",
+              "LuminaCore.log",
+              "Matched RAM controllers",
+              "UpdateZoneLEDs BEGIN",
+              "05_RAM_73",
+              "06_RAM_71",
+              "07_GPU_61",
+              "RAM_COUNT = 10",
+              "ARGB_COUNT = 65"
+          ]
+
+          for item in required:
+              if item not in cpp:
+                  raise RuntimeError(
+                      f"Missing diagnostic source token: {item}"
+                  )
+
+          if "ENE DRAM detector BEGIN" not in ene:
+              raise RuntimeError(
+                  "ENE instrumentation verification failed"
+              )
+
+          if "ENE DRAM detector END" not in ene:
+              raise RuntimeError(
+                  "ENE completion instrumentation missing"
+              )
+
+          print("======================================")
+          print("LUMINA Alpha 5.1 source patch PASSED")
+          print("Original RGB output logic preserved")
+          print("Original hardware checks preserved")
+          print("Original scene schema preserved")
+          print("Physical DDR5 detection NOT TESTED")
+          print("======================================")
+
       - name: Verify generated source
         shell: pwsh
         run: |
@@ -4030,11 +5057,11 @@ jobs:
                 LUMINA RGB Native Hardware Controller
               </Description>
 
-              <Version>3.0.0-alpha.5</Version>
+              <Version>3.0.0-alpha.5.1</Version>
 
-              <AssemblyVersion>3.0.0.5</AssemblyVersion>
+              <AssemblyVersion>3.0.5.1</AssemblyVersion>
 
-              <FileVersion>3.0.0.5</FileVersion>
+              <FileVersion>3.0.5.1</FileVersion>
 
               <RuntimeIdentifier>win-x64</RuntimeIdentifier>
 
@@ -4345,7 +5372,7 @@ jobs:
       - name: Upload LUMINA RGB standalone EXE
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5-Windows-x64
+          name: LUMINA-RGB-V3.0-Alpha5.1-Windows-x64
           path: |
             release/LUMINA-RGB.exe
             release/SHA256.txt
@@ -4356,7 +5383,7 @@ jobs:
       - name: Upload portable diagnostic version
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5-Portable
+          name: LUMINA-RGB-V3.0-Alpha5.1-Portable
           path: portable/
           if-no-files-found: error
           retention-days: 30
@@ -4365,7 +5392,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5-Source
+          name: LUMINA-RGB-V3.0-Alpha5.1-Source
           path: |
             source-package/
             engine/LuminaNative.cpp
