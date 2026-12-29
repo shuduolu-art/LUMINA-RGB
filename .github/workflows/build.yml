@@ -1,4 +1,4 @@
-name: LUMINA RGB V3.0 Alpha 5.1 Native
+name: LUMINA RGB V3.0 Alpha 5.2 Native
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    name: Build LUMINA RGB Alpha 5.1 Windows x64
+    name: Build LUMINA RGB Alpha 5.2 Windows x64
     runs-on: windows-2022
     timeout-minutes: 240
 
@@ -4747,6 +4747,1623 @@ jobs:
           print("Physical DDR5 detection NOT TESTED")
           print("======================================")
 
+      - name: Apply Alpha 5.2 custom scenes and tray startup
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+
+          print("LUMINA_ALPHA52_GENERATOR")
+
+          native = Path("engine/LuminaNative.cpp")
+
+          cpp = native.read_text(encoding="utf-8-sig")
+
+          original = cpp
+
+          def once(old, new, description):
+              global cpp
+
+              count = cpp.count(old)
+
+              if count != 1:
+                  raise RuntimeError(
+                      f"{description}: expected 1 match, found {count}"
+                  )
+
+              cpp = cpp.replace(old, new, 1)
+
+              print("PATCH:", description)
+
+          def span(begin, end, replacement, description):
+              global cpp
+
+              if cpp.count(begin) != 1:
+                  raise RuntimeError(
+                      f"{description}: invalid begin marker"
+                  )
+
+              a = cpp.index(begin)
+
+              b = cpp.find(end, a + len(begin))
+
+              if b < 0:
+                  raise RuntimeError(
+                      f"{description}: missing end marker"
+                  )
+
+              cpp = cpp[:a] + replacement + cpp[b:]
+
+              print("PATCH:", description)
+
+          def regex_once(pattern, replacement, description):
+              global cpp
+
+              matches = list(re.finditer(pattern, cpp))
+
+              if len(matches) != 1:
+                  raise RuntimeError(
+                      f"{description}: expected 1 pattern, got {len(matches)}"
+                  )
+
+              match = matches[0]
+
+              cpp = (
+                  cpp[:match.start()]
+                  + replacement
+                  + cpp[match.end():]
+              )
+
+              print("PATCH:", description)
+
+          def protected(text, start, finish):
+              a = text.index(start)
+              b = text.index(finish, a + len(start))
+              return text[a:b].strip()
+
+          # =========================================================
+          # LUMINA RGB Alpha 5.2
+          # Factory calibrated color profiles
+          # =========================================================
+
+          factory = r'''
+          static QString defaultSceneName(
+              const QString& key
+          )
+          {
+              if(key == "纯净白")
+                  return "暖白色";
+
+              if(key == "暖白色")
+                  return "藏青色";
+
+              if(key == "暖金色")
+                  return "暖金色";
+
+              return key;
+          }
+
+          static QString factoryFontColor(
+              const QString& key
+          )
+          {
+              if(key == "纯净白")
+                  return "#FFFFFF";
+
+              if(key == "暖白色")
+                  return "#1E3A5F";
+
+              if(key == "暖金色")
+                  return "#FFAA32";
+
+              return "#FFFFFF";
+          }
+
+          static QColor factoryColor(
+              const QString& scene,
+              const QString& device
+          )
+          {
+              const bool logo =
+                  device == "01_ROG_LOGO";
+
+              const bool ram =
+                  device == "05_RAM_73" ||
+                  device == "06_RAM_71";
+
+              const bool fan =
+                  device == "02_ARGB_1" ||
+                  device == "03_ARGB_2" ||
+                  device == "04_ARGB_3";
+
+              const bool gpu =
+                  device == "07_GPU_61";
+
+              // Preset 1: 暖白色
+
+              if(scene == "纯净白")
+              {
+                  if(logo || ram)
+                      return QColor("#FFFFFF");
+
+                  if(fan || gpu)
+                      return QColor("#FFD364");
+              }
+
+              // Preset 2: 藏青色
+
+              if(scene == "暖白色")
+              {
+                  if(logo)
+                      return QColor("#84EB96");
+
+                  if(fan || gpu)
+                      return QColor("#94EB92");
+
+                  if(ram)
+                      return QColor("#5AD6FF");
+              }
+
+              // Preset 3: 暖金色
+
+              if(scene == "暖金色")
+              {
+                  if(logo)
+                      return QColor("#C86B0F");
+
+                  if(fan || gpu)
+                      return QColor("#C85F0F");
+
+                  if(ram)
+                      return QColor("#FFAA32");
+              }
+
+              return QColor("#FFFFFF");
+          }
+
+          static Object factoryScene(
+              const QString& scene
+          )
+          {
+              const QStringList keys{
+                  "01_ROG_LOGO",
+                  "02_ARGB_1",
+                  "03_ARGB_2",
+                  "04_ARGB_3",
+                  "05_RAM_73",
+                  "06_RAM_71",
+                  "07_GPU_61"
+              };
+
+              Object zones;
+
+              for(const auto& key : keys)
+              {
+                  zones[key] = Object{
+                      {
+                          "color",
+                          factoryColor(scene, key)
+                              .name().toUpper()
+                      },
+                      {"brightness", 100},
+                      {"enabled", true}
+                  };
+              }
+
+              return Object{
+                  {"master", 100},
+                  {"zones", zones},
+                  {"quickColor", factoryFontColor(scene)},
+                  {"followFan", true}
+              };
+          }
+
+          '''
+
+          once(
+              "static Object defaultConfig()",
+              factory + "static Object defaultConfig()",
+              "Factory calibrated profiles"
+          )
+
+          once(
+              "scenes[name] = blankScene();",
+              "scenes[name] = factoryScene(name);",
+              "Initialize complete device presets"
+          )
+
+          once(
+              '{"schema", 5},',
+              '''{"schema", 5},
+                  {"presetRevision", 52},
+                  {"quickSceneNames", Object{}},''',
+              "Configuration revision"
+          )
+
+          span(
+              "QColor initialColor(const Target& t)",
+              "Object state(const Target& t)",
+              r'''QColor initialColor(const Target& t)
+              {
+                  return factoryColor(active, t.key);
+              }
+
+              ''',
+              "Hardware color fallback"
+          )
+
+          # =========================================================
+          # Safe one-time configuration migration
+          # =========================================================
+
+          migration = r'''
+              void migrateAlpha52()
+              {
+                  if(configError)
+                      return;
+
+                  if(database.value(
+                      "presetRevision"
+                  ).toInt() >= 52)
+                      return;
+
+                  Object next = database;
+
+                  Object collection =
+                      next.value("scenes").toObject();
+
+                  for(const auto& key : builtinScenes())
+                  {
+                      Object oldScene =
+                          collection.value(key).toObject();
+
+                      Object calibrated =
+                          factoryScene(key);
+
+                      if(key == "纯净白" &&
+                         !oldScene.isEmpty())
+                      {
+                          Object oldZones =
+                              oldScene.value("zones").toObject();
+
+                          Object newZones =
+                              calibrated.value("zones").toObject();
+
+                          for(auto it = oldZones.begin();
+                              it != oldZones.end(); ++it)
+                          {
+                              newZones[it.key()] = it.value();
+                          }
+
+                          calibrated["zones"] = newZones;
+
+                          calibrated["master"] =
+                              oldScene.value("master").toInt(100);
+                      }
+
+                      collection[key] = calibrated;
+                  }
+
+                  next["scenes"] = collection;
+
+                  next["presetRevision"] = 52;
+
+                  if(!next.value("quickSceneNames").isObject())
+                      next["quickSceneNames"] = Object{};
+
+                  if(!validConfig(next))
+                  {
+                      configError = true;
+
+                      coreLog(
+                          "Alpha 5.2 migration validation failed"
+                      );
+
+                      return;
+                  }
+
+                  if(QFile::exists(configFile()))
+                  {
+                      const QString backup =
+                          configFolder() +
+                          "/lumina-alpha5-before-5.2-" +
+                          QDateTime::currentDateTime()
+                              .toString("yyyyMMdd-HHmmss-zzz") +
+                          ".json";
+
+                      if(!QFile::copy(configFile(), backup))
+                      {
+                          configError = true;
+
+                          coreLog(
+                              "Alpha 5.2 migration backup failed"
+                          );
+
+                          return;
+                      }
+
+                      coreLog(
+                          "Pre-upgrade backup: " + backup
+                      );
+                  }
+
+                  if(!writeObject(configFile(), next))
+                  {
+                      configError = true;
+
+                      coreLog(
+                          "Alpha 5.2 migration save failed"
+                      );
+
+                      return;
+                  }
+
+                  database = next;
+
+                  coreLog(
+                      "Alpha 5.2 migration completed"
+                  );
+              }
+
+          '''
+
+          once(
+              "void loadConfig()",
+              migration + "    void loadConfig()",
+              "One-time configuration migration"
+          )
+
+          regex_once(
+              r'auto collection\s*=\s*'
+              r'database\.value\("scenes"\)\.toObject\(\);'
+              r'\s*for\(const QString& name : builtinScenes\(\)\)'
+              r'\s*\{\s*if\(!collection\.contains\(name\)\)'
+              r'\s*collection\[name\]\s*=\s*blankScene\(\);'
+              r'\s*\}',
+              r'''migrateAlpha52();
+
+                  auto collection =
+                      database.value("scenes").toObject();
+
+                  for(const QString& name : builtinScenes())
+                  {
+                      if(!collection.contains(name))
+                          collection[name] = factoryScene(name);
+                  }''',
+              "Load upgraded preset collection"
+          )
+
+          once(
+              "bool previousError = configError;",
+              '''incoming["presetRevision"] = 52;
+
+                  bool previousError = configError;''',
+              "Preserve manually imported scene colors"
+          )
+
+          # =========================================================
+          # New interface controls
+          # =========================================================
+
+          once(
+              "QComboBox* scenesBox = nullptr;",
+              r'''QComboBox* scenesBox = nullptr;
+
+              QHash<QString, QPushButton*> quickButtons;
+
+              QHash<QString, QAction*> quickTrayActions;
+
+              QCheckBox* trayStartup = nullptr;''',
+              "Alpha 5.2 interface controls"
+          )
+
+          # =========================================================
+          # Quick scene buttons
+          # =========================================================
+
+          methods = r'''
+              QString sceneDisplayName(
+                  const QString& key
+              ) const
+              {
+                  if(!builtinScenes().contains(key))
+                      return key;
+
+                  QString name =
+                      database.value("quickSceneNames")
+                          .toObject()
+                          .value(key)
+                          .toString()
+                          .trimmed();
+
+                  if(name.isEmpty() ||
+                     name.size() > 40 ||
+                     name.contains('\r') ||
+                     name.contains('\n'))
+                  {
+                      name = defaultSceneName(key);
+                  }
+
+                  const Object scenes =
+                      database.value("scenes").toObject();
+
+                  for(const QString& other : scenes.keys())
+                  {
+                      if(!builtinScenes().contains(other) &&
+                         other.compare(
+                             name,
+                             Qt::CaseInsensitive
+                         ) == 0)
+                      {
+                          return name + "（内置）";
+                      }
+                  }
+
+                  return name;
+              }
+
+              static QString buttonText(QString name)
+              {
+                  return name.replace("&", "&&");
+              }
+
+              Object quickData(
+                  const QString& key
+              ) const
+              {
+                  if(key == active)
+                      return draft;
+
+                  return database.value("scenes")
+                      .toObject()
+                      .value(key)
+                      .toObject();
+              }
+
+              QString quickColor(
+                  const QString& key
+              ) const
+              {
+                  QString value =
+                      quickData(key)
+                          .value("quickColor")
+                          .toString();
+
+                  if(!validHex(value))
+                      value = factoryFontColor(key);
+
+                  return value.toUpper();
+              }
+
+              QString referenceFanKey() const
+              {
+                  const QStringList keys{
+                      "02_ARGB_1",
+                      "03_ARGB_2",
+                      "04_ARGB_3"
+                  };
+
+                  for(const QString& key : keys)
+                  {
+                      for(const auto& t : targets)
+                      {
+                          if(t.fan && t.key == key)
+                              return key;
+                      }
+                  }
+
+                  return {};
+              }
+
+              void refreshQuickButtons()
+              {
+                  for(const auto& key : builtinScenes())
+                  {
+                      const QString name =
+                          sceneDisplayName(key);
+
+                      const QString color =
+                          quickColor(key);
+
+                      QPushButton* b =
+                          quickButtons.value(key, nullptr);
+
+                      if(b)
+                      {
+                          b->setText(buttonText(name));
+
+                          QColor c(color);
+
+                          const bool dark =
+                              qGray(c.rgb()) < 95;
+
+                          const QString background =
+                              dark ? "#DDE6F5" : "#30354A";
+
+                          const QString hover =
+                              dark ? "#EFF5FF" : "#51447D";
+
+                          const QString pressed =
+                              dark ? "#BFCDE4" : "#6548A8";
+
+                          const QString border =
+                              key == active
+                              ? "#B49AFF"
+                              : "#414861";
+
+                          b->setStyleSheet(
+                              QString(
+                                  "QPushButton{"
+                                  "font-size:17px;"
+                                  "font-weight:bold;"
+                                  "color:%1;"
+                                  "background:%2;"
+                                  "border:1px solid %3;"
+                                  "border-radius:7px;"
+                                  "padding:6px 12px;"
+                                  "}"
+                                  "QPushButton:hover{"
+                                  "background:%4;"
+                                  "border-color:#B49AFF;"
+                                  "}"
+                                  "QPushButton:pressed{"
+                                  "background:%5;"
+                                  "}"
+                              )
+                              .arg(color)
+                              .arg(background)
+                              .arg(border)
+                              .arg(hover)
+                              .arg(pressed)
+                          );
+
+                          bool following =
+                              quickData(key)
+                                  .value("followFan")
+                                  .toBool(true);
+
+                          b->setToolTip(
+                              name +
+                              "\n字体颜色：" + color +
+                              "\nARGB 颜色联动：" +
+                              (following ? "开启" : "关闭") +
+                              "\n左键切换场景"
+                              "\n右键修改场景名称和字体颜色"
+                          );
+                      }
+
+                      QAction* action =
+                          quickTrayActions.value(key, nullptr);
+
+                      if(action)
+                          action->setText(buttonText(name));
+                  }
+              }
+
+              void renameQuick(
+                  const QString& key,
+                  bool reset
+              )
+              {
+                  QString name;
+
+                  if(!reset)
+                  {
+                      bool ok = false;
+
+                      name = QInputDialog::getText(
+                          this,
+                          "修改快捷场景名称",
+                          "请输入新名称，留空恢复默认：",
+                          QLineEdit::Normal,
+                          sceneDisplayName(key),
+                          &ok
+                      ).trimmed();
+
+                      if(!ok)
+                          return;
+                  }
+
+                  if(name.size() > 40)
+                  {
+                      message(
+                          "场景名称不能超过40个字符",
+                          true
+                      );
+
+                      return;
+                  }
+
+                  const QString displayed =
+                      name.isEmpty()
+                      ? defaultSceneName(key)
+                      : name;
+
+                  const Object collection =
+                      database.value("scenes").toObject();
+
+                  for(const QString& other : collection.keys())
+                  {
+                      if(other == key)
+                          continue;
+
+                      if(sceneDisplayName(other).compare(
+                          displayed,
+                          Qt::CaseInsensitive
+                      ) == 0)
+                      {
+                          message(
+                              "场景名称已经存在",
+                              true
+                          );
+
+                          return;
+                      }
+                  }
+
+                  auto next = database;
+
+                  Object aliases =
+                      next.value("quickSceneNames").toObject();
+
+                  if(name.isEmpty())
+                      aliases.remove(key);
+                  else
+                      aliases[key] = name;
+
+                  next["quickSceneNames"] = aliases;
+
+                  if(!persist(next))
+                      return;
+
+                  refreshScenes();
+
+                  message(
+                      "快捷场景名称已保存：" +
+                      sceneDisplayName(key)
+                  );
+              }
+
+              void setQuickStyle(
+                  const QString& key,
+                  const QString& color,
+                  bool follow
+              )
+              {
+                  if(!validHex(color))
+                      return;
+
+                  if(key == active && dirty)
+                  {
+                      draft["quickColor"] = color.toUpper();
+
+                      draft["followFan"] = follow;
+
+                      refreshQuickButtons();
+
+                      message(
+                          "字体已更新，请保存当前场景"
+                      );
+
+                      return;
+                  }
+
+                  Object next = database;
+
+                  Object collection =
+                      next.value("scenes").toObject();
+
+                  Object data =
+                      collection.value(key).toObject();
+
+                  data["quickColor"] = color.toUpper();
+                  data["followFan"] = follow;
+
+                  collection[key] = data;
+
+                  next["scenes"] = collection;
+
+                  if(!persist(next))
+                      return;
+
+                  if(key == active)
+                  {
+                      draft["quickColor"] = color.toUpper();
+                      draft["followFan"] = follow;
+                  }
+
+                  refreshQuickButtons();
+
+                  message("快捷按钮字体设置已保存");
+              }
+
+              void showQuickMenu(
+                  const QString& key,
+                  QPushButton* b,
+                  const QPoint& point
+              )
+              {
+                  QMenu menu(this);
+
+                  QAction* rename =
+                      menu.addAction("修改场景名称");
+
+                  QAction* font =
+                      menu.addAction("修改字体颜色");
+
+                  menu.addSeparator();
+
+                  QAction* follow =
+                      menu.addAction(
+                          "字体颜色跟随 ARGB 风扇"
+                      );
+
+                  follow->setCheckable(true);
+
+                  follow->setChecked(
+                      quickData(key)
+                          .value("followFan")
+                          .toBool(true)
+                  );
+
+                  menu.addSeparator();
+
+                  QAction* resetName =
+                      menu.addAction("恢复默认场景名称");
+
+                  QAction* resetColor =
+                      menu.addAction("恢复默认字体颜色");
+
+                  QAction* selectedAction =
+                      menu.exec(b->mapToGlobal(point));
+
+                  if(!selectedAction)
+                      return;
+
+                  if(selectedAction == rename)
+                  {
+                      renameQuick(key, false);
+                  }
+                  else if(selectedAction == resetName)
+                  {
+                      renameQuick(key, true);
+                  }
+                  else if(selectedAction == font)
+                  {
+                      QColor color = QColorDialog::getColor(
+                          QColor(quickColor(key)),
+                          this,
+                          "选择快捷按钮字体颜色"
+                      );
+
+                      if(color.isValid())
+                      {
+                          setQuickStyle(
+                              key,
+                              color.name(),
+                              false
+                          );
+                      }
+                  }
+                  else if(selectedAction == follow)
+                  {
+                      setQuickStyle(
+                          key,
+                          quickColor(key),
+                          follow->isChecked()
+                      );
+                  }
+                  else if(selectedAction == resetColor)
+                  {
+                      setQuickStyle(
+                          key,
+                          factoryFontColor(key),
+                          true
+                      );
+                  }
+              }
+
+          '''
+
+          once(
+              "void refreshScenes()",
+              methods + "    void refreshScenes()",
+              "Quick scene appearance management"
+          )
+
+          span(
+              "void updateTitle()",
+              "QString sceneDisplayName(",
+              r'''void updateTitle()
+              {
+                  setWindowTitle(
+                      "LUMINA RGB V3.0 Alpha 5.2  ·  " +
+                      sceneDisplayName(active) +
+                      (dirty ? "  *" : "")
+                  );
+              }
+
+              ''',
+              "Dynamic window title"
+          )
+
+          span(
+              "void refreshScenes()",
+              "void drawRow(int row)",
+              r'''void refreshScenes()
+              {
+                  QSignalBlocker blocker(scenesBox);
+
+                  scenesBox->clear();
+
+                  const Object collection =
+                      database.value("scenes").toObject();
+
+                  for(const QString& key : builtinScenes())
+                  {
+                      if(collection.contains(key))
+                      {
+                          scenesBox->addItem(
+                              sceneDisplayName(key),
+                              key
+                          );
+                      }
+                  }
+
+                  for(const QString& key : collection.keys())
+                  {
+                      if(!builtinScenes().contains(key))
+                      {
+                          scenesBox->addItem(
+                              sceneDisplayName(key),
+                              key
+                          );
+                      }
+                  }
+
+                  scenesBox->setCurrentIndex(
+                      scenesBox->findData(active)
+                  );
+
+                  refreshQuickButtons();
+
+                  updateTitle();
+              }
+
+              ''',
+              "Synchronize dropdown and quick buttons"
+          )
+
+          once(
+              '"已保存场景：" + active',
+              '"已保存场景：" + sceneDisplayName(active)',
+              "Scene save status"
+          )
+
+          regex_once(
+              r'&QComboBox::textActivated,\s*this,\s*'
+              r'\[this\]\(const QString& name\)\s*'
+              r'\{\s*switchScene\(name\);\s*\}\);',
+              r'''&QComboBox::activated,
+                      this,
+                      [this](int index)
+                  {
+                      QString key =
+                          scenesBox->itemData(index).toString();
+
+                      if(!key.isEmpty())
+                          switchScene(key);
+                  });''',
+              "Stable dropdown scene selection"
+          )
+
+          once(
+              "if(text.size() > 40 ||",
+              r'''for(const QString& key : builtinScenes())
+                  {
+                      if(sceneDisplayName(key).compare(
+                          text,
+                          Qt::CaseInsensitive
+                      ) == 0)
+                      {
+                          message(
+                              "快捷场景名称已存在",
+                              true
+                          );
+
+                          return {};
+                      }
+                  }
+
+                  if(text.size() > 40 ||''',
+              "Prevent scene display name conflicts"
+          )
+
+          # =========================================================
+          # Replace original fixed buttons
+          # =========================================================
+
+          span(
+              "auto* quick = row(layout);",
+              "auto* sceneRow = row(layout);",
+              r'''auto* quick = row(layout);
+
+                  for(const QString& name : builtinScenes())
+                  {
+                      QPushButton* b = button(
+                          quick,
+                          sceneDisplayName(name),
+                          [this, name]()
+                      {
+                          switchScene(name);
+                      });
+
+                      b->setMinimumHeight(48);
+
+                      b->setSizePolicy(
+                          QSizePolicy::Ignored,
+                          QSizePolicy::Preferred
+                      );
+
+                      quickButtons.insert(name, b);
+
+                      b->setContextMenuPolicy(
+                          Qt::CustomContextMenu
+                      );
+
+                      connect(
+                          b,
+                          &QWidget::customContextMenuRequested,
+                          this,
+                          [this, name, b](const QPoint& point)
+                      {
+                          showQuickMenu(name, b, point);
+                      });
+                  }
+
+                  refreshQuickButtons();
+
+                  ''',
+              "Custom quick scene buttons"
+          )
+
+          regex_once(
+              r'for\(const QString& name : builtinScenes\(\)\)'
+              r'\s*\{\s*menu->addAction\('
+              r'\s*name,\s*this,\s*'
+              r'\[this, name\]\(\)\s*\{'
+              r'\s*switchScene\(name\);\s*'
+              r'\}\);\s*\}',
+              r'''for(const QString& name : builtinScenes())
+                  {
+                      QAction* action = menu->addAction(
+                          buttonText(sceneDisplayName(name)),
+                          this,
+                          [this, name]()
+                      {
+                          switchScene(name);
+                      });
+
+                      quickTrayActions.insert(name, action);
+                  }''',
+              "Tray menu scene names"
+          )
+
+          # =========================================================
+          # Fan color synchronization
+          # =========================================================
+
+          regex_once(
+              r'if\(field == 0\)\s*'
+              r'v\["color"\]\s*=\s*editorColor\(\)\.name\(\);',
+              r'''if(field == 0)
+                      {
+                          const QString oldColor =
+                              v.value("color").toString();
+
+                          const QString newColor =
+                              editorColor().name();
+
+                          const bool actualChange =
+                              oldColor.compare(
+                                  newColor,
+                                  Qt::CaseInsensitive
+                              ) != 0;
+
+                          v["color"] = newColor;
+
+                          if(actualChange &&
+                             t.fan &&
+                             t.key == referenceFanKey() &&
+                             builtinScenes().contains(active) &&
+                             draft.value("followFan").toBool(true))
+                          {
+                              draft["quickColor"] =
+                                  newColor.toUpper();
+                          }
+                      }''',
+              "Synchronize font after real ARGB color edit"
+          )
+
+          change_start = cpp.index("void changed(int field)")
+
+          change_end = cpp.index(
+              "void group(int groupNumber)",
+              change_start
+          )
+
+          change_block = cpp[change_start:change_end]
+
+          if change_block.count("refreshPreview();") != 1:
+              raise RuntimeError(
+                  "ARGB preview refresh marker mismatch"
+              )
+
+          change_block = change_block.replace(
+              "refreshPreview();",
+              "refreshPreview();\n\n        refreshQuickButtons();"
+          )
+
+          cpp = (
+              cpp[:change_start]
+              + change_block
+              + cpp[change_end:]
+          )
+
+          print("PATCH: Real-time button font preview")
+
+          regex_once(
+              r'draft\["master"\]\s*=\s*100;'
+              r'\s*dirty\s*=\s*true;'
+              r'\s*blackout\s*=\s*false;',
+              r'''draft["master"] = 100;
+
+                      if(builtinScenes().contains(active) &&
+                         !referenceFanKey().isEmpty() &&
+                         draft.value("followFan").toBool(true))
+                      {
+                          draft["quickColor"] = "#FFFFFF";
+                      }
+
+                      dirty = true;
+                      blackout = false;''',
+              "Manual white reset font synchronization"
+          )
+
+          # =========================================================
+          # Independent startup and system tray controls
+          # =========================================================
+
+          once(
+              'new QCheckBox("开机静默启动");',
+              r'''new QCheckBox("开机自动启动");
+
+                  trayStartup = new QCheckBox(
+                      "开机直接进入系统托盘，不显示主窗口"
+                  );''',
+              "Independent startup checkbox"
+          )
+
+          regex_once(
+              r'startup->setChecked\(\s*'
+              r'run\.contains\("LUMINA RGB"\)\s*\);',
+              r'''startup->setChecked(
+                      run.contains("LUMINA RGB")
+                  );
+
+                  const QString startupCommand =
+                      run.value("LUMINA RGB").toString();
+
+                  trayStartup->setChecked(
+                      startupCommand.isEmpty()
+                      ? true
+                      : startupCommand.contains(
+                          "--silent",
+                          Qt::CaseInsensitive
+                      )
+                  );
+
+                  trayStartup->setEnabled(
+                      startup->isChecked()
+                  );''',
+              "Load saved Windows startup options"
+          )
+
+          once(
+              "optionGrid->addWidget(delay, 1, 2);",
+              r'''optionGrid->addWidget(delay, 1, 2);
+
+                  optionGrid->addWidget(
+                      trayStartup,
+                      2, 0, 1, 3
+                  );''',
+              "Tray startup layout"
+          )
+
+          once(
+              r'''"\"" + path + "\" --silent"''',
+              r'''"\"" + path + "\"" +
+                          (
+                              trayStartup->isChecked()
+                              ? " --silent"
+                              : ""
+                          )''',
+              "Conditional silent startup argument"
+          )
+
+          regex_once(
+              r'setStartup\(checked\);\s*\}\);',
+              r'''setStartup(checked);
+
+                      trayStartup->setEnabled(
+                          startup->isChecked()
+                      );
+                  });
+
+                  connect(
+                      trayStartup,
+                      &QCheckBox::toggled,
+                      this,
+                      [this](bool checked)
+                  {
+                      if(updating || !startup->isChecked())
+                          return;
+
+                      setStartup(true);
+
+                      QSettings verifyRun(
+                          "HKEY_CURRENT_USER\\Software\\Microsoft"
+                          "\\Windows\\CurrentVersion\\Run",
+                          QSettings::NativeFormat
+                      );
+
+                      verifyRun.sync();
+
+                      QString actual =
+                          verifyRun.value("LUMINA RGB").toString();
+
+                      bool registered = !actual.isEmpty();
+
+                      bool silent =
+                          actual.contains(
+                              "--silent",
+                              Qt::CaseInsensitive
+                          );
+
+                      QSignalBlocker blockA(startup);
+                      QSignalBlocker blockB(trayStartup);
+
+                      startup->setChecked(registered);
+
+                      trayStartup->setEnabled(registered);
+
+                      trayStartup->setChecked(silent);
+
+                      if(!registered ||
+                         silent != checked ||
+                         verifyRun.status() != QSettings::NoError)
+                      {
+                          message(
+                              "开机托盘设置保存失败",
+                              true
+                          );
+
+                          return;
+                      }
+
+                      message(
+                          silent
+                          ? "已设置开机直接进入系统托盘"
+                          : "已设置开机显示主窗口"
+                      );
+                  });''',
+              "Synchronize tray startup option"
+          )
+
+          # =========================================================
+          # Silent startup behavior
+          # =========================================================
+
+          regex_once(
+              r'if\(!QSystemTrayIcon::isSystemTrayAvailable\(\)\)'
+              r'\s*return;',
+              r'''if(!QSystemTrayIcon::isSystemTrayAvailable())
+                  {
+                      coreLog(
+                          "System tray is not ready yet"
+                      );
+                  }''',
+              "Allow delayed system tray initialization"
+          )
+
+          regex_once(
+              r'if\(!silent \|\| !window\.hasTray\(\)\)'
+              r'\s*window\.show\(\);',
+              r'''if(!silent)
+              {
+                  window.show();
+              }
+              else
+              {
+                  coreLog(
+                      "Silent startup: main window hidden"
+                  );
+
+                  QTimer::singleShot(
+                      60000,
+                      &window,
+                      [&window]()
+                  {
+                      if(!QSystemTrayIcon::isSystemTrayAvailable())
+                      {
+                          coreLog(
+                              "Tray unavailable after 60 seconds; "
+                              "showing recovery window"
+                          );
+
+                          window.showNormal();
+                      }
+                  });
+              }''',
+              "Silent main window and recovery fallback"
+          )
+
+          once(
+              "if(!quitting && tray)",
+              r'''if(!quitting &&
+                     tray &&
+                     QSystemTrayIcon::isSystemTrayAvailable())''',
+              "Avoid inaccessible hidden window"
+          )
+
+          regex_once(
+              r'if\(!quitting && !canLeave\(\)\)'
+              r'\s*\{\s*event->ignore\(\);'
+              r'\s*return;\s*\}'
+              r'\s*stopOutput\(\);'
+              r'\s*event->accept\(\);',
+              r'''if(!quitting && !canLeave())
+                  {
+                      event->ignore();
+
+                      return;
+                  }
+
+                  stopOutput();
+
+                  event->accept();
+
+                  if(!QSystemTrayIcon::isSystemTrayAvailable())
+                      QApplication::quit();''',
+              "Quit normally when no tray exists"
+          )
+
+          once(
+              "progress.setMinimumDuration(0);",
+              r'''progress.setMinimumDuration(
+                  silent ? 2147483647 : 0
+              );
+
+              if(silent)
+              {
+                  progress.setAttribute(
+                      Qt::WA_DontShowOnScreen,
+                      true
+                  );
+              }''',
+              "Suppress startup progress during silent mode"
+          )
+
+          regex_once(
+              r'QMessageBox::critical\(\s*nullptr,\s*'
+              r'"硬件初始化失败",\s*'
+              r'QString::fromUtf8\(ex\.what\(\)\)\s*\);',
+              r'''if(!silent)
+                  {
+                      QMessageBox::critical(
+                          nullptr,
+                          "硬件初始化失败",
+                          QString::fromUtf8(ex.what())
+                      );
+                  }
+                  else
+                  {
+                      coreLog(
+                          "Silent startup initialization failed"
+                      );
+                  }''',
+              "Silent startup exception handling"
+          )
+
+          # =========================================================
+          # Alpha 5.2 automated self-tests
+          # =========================================================
+
+          tests = r'''
+              if(defaultSceneName("纯净白") != "暖白色")
+                  return 51;
+
+              if(defaultSceneName("暖白色") != "藏青色")
+                  return 52;
+
+              if(defaultSceneName("暖金色") != "暖金色")
+                  return 53;
+
+              if(factoryFontColor("纯净白") != "#FFFFFF")
+                  return 54;
+
+              if(factoryFontColor("暖白色") != "#1E3A5F")
+                  return 55;
+
+              if(factoryFontColor("暖金色") != "#FFAA32")
+                  return 56;
+
+              const QStringList testKeys{
+                  "01_ROG_LOGO",
+                  "02_ARGB_1",
+                  "03_ARGB_2",
+                  "04_ARGB_3",
+                  "05_RAM_73",
+                  "06_RAM_71",
+                  "07_GPU_61"
+              };
+
+              const QStringList expectedColors{
+                  "#FFFFFF",
+                  "#FFD364",
+                  "#FFD364",
+                  "#FFD364",
+                  "#FFFFFF",
+                  "#FFFFFF",
+                  "#FFD364",
+
+                  "#84EB96",
+                  "#94EB92",
+                  "#94EB92",
+                  "#94EB92",
+                  "#5AD6FF",
+                  "#5AD6FF",
+                  "#94EB92",
+
+                  "#C86B0F",
+                  "#C85F0F",
+                  "#C85F0F",
+                  "#C85F0F",
+                  "#FFAA32",
+                  "#FFAA32",
+                  "#C85F0F"
+              };
+
+              int testIndex = 0;
+
+              for(const QString& scene : builtinScenes())
+              {
+                  const Object data = factoryScene(scene);
+
+                  if(data.value("master").toInt() != 100)
+                      return 57;
+
+                  if(!data.value("followFan").toBool())
+                      return 58;
+
+                  const Object zones =
+                      data.value("zones").toObject();
+
+                  if(zones.size() != 7)
+                      return 59;
+
+                  for(const QString& key : testKeys)
+                  {
+                      const Object zone =
+                          zones.value(key).toObject();
+
+                      if(zone.value("color")
+                          .toString().toUpper()
+                          != expectedColors.at(testIndex))
+                          return 60 + testIndex;
+
+                      if(zone.value("brightness").toInt() != 100)
+                          return 82;
+
+                      if(!zone.value("enabled").toBool())
+                          return 83;
+
+                      ++testIndex;
+                  }
+              }
+
+              if(testIndex != 21)
+                  return 84;
+
+              if(defaultConfig().value(
+                  "presetRevision"
+              ).toInt() != 52)
+                  return 85;
+
+          '''
+
+          once(
+              "LuminaWindow window(nullptr, true);",
+              tests + "    LuminaWindow window(nullptr, true);",
+              "All 21 calibrated RGB color tests"
+          )
+
+          regex_once(
+              r'if\(ARGB_COUNT != 65 \|\|\s*'
+              r'RAM_COUNT != 10\)\s*return 22;',
+              r'''if(ARGB_COUNT != 65 ||
+                 RAM_COUNT != 10)
+                  return 22;
+
+              auto* selector =
+                  window.findChild<QComboBox*>();
+
+              if(!selector || selector->count() != 3)
+                  return 86;
+
+              if(selector->itemText(0) != "暖白色" ||
+                 selector->itemText(1) != "藏青色" ||
+                 selector->itemText(2) != "暖金色")
+                  return 87;
+
+              if(selector->itemData(0).toString() != "纯净白")
+                  return 88;
+
+              bool trayFound = false;
+
+              for(auto* box :
+                  window.findChildren<QCheckBox*>())
+              {
+                  if(box->text().contains(
+                      "开机直接进入系统托盘"
+                  ))
+                  {
+                      trayFound = true;
+                  }
+              }
+
+              if(!trayFound)
+                  return 89;''',
+              "New UI control self-tests"
+          )
+
+          # =========================================================
+          # Version conversion
+          # =========================================================
+
+          cpp = cpp.replace(
+              "Alpha 5.1",
+              "Alpha 5.2"
+          )
+
+          cpp = cpp.replace(
+              "3.0.0-alpha.5.1",
+              "3.0.0-alpha.5.2"
+          )
+
+          # =========================================================
+          # Preserve hardware-critical functions
+          # =========================================================
+
+          protected_sections = [
+              (
+                  "static bool targetRam(Device* d)",
+                  "static bool targetBoard(Device* d)"
+              ),
+              (
+                  "static bool targetBoard(Device* d)",
+                  "static bool targetGpu(Device* d)"
+              ),
+              (
+                  "static bool targetGpu(Device* d)",
+                  "static int headerNumber("
+              ),
+              (
+                  "void configureHeaders()",
+                  "QVector<Target> discover()"
+              ),
+              (
+                  "QVector<Target> discover()",
+                  "Device* resolve("
+              ),
+              (
+                  "Device* resolve(",
+                  "QColor initialColor("
+              ),
+              (
+                  "void runJob(",
+                  "void apply("
+              ),
+              (
+                  "void apply(",
+                  "void updateTitle()"
+              )
+          ]
+
+          for begin, end in protected_sections:
+
+              before = protected(original, begin, end)
+
+              after = protected(cpp, begin, end)
+
+              if before != after:
+                  raise RuntimeError(
+                      "Protected hardware section changed: "
+                      + begin
+                  )
+
+              print("PRESERVED:", begin)
+
+          # =========================================================
+          # Verify generated source
+          # =========================================================
+
+          required = [
+              "migrateAlpha52",
+              "presetRevision",
+              "quickSceneNames",
+              "defaultSceneName",
+              "factoryFontColor",
+              "factoryScene",
+              "factoryColor",
+              "quickButtons",
+              "quickTrayActions",
+              "quickColor",
+              "followFan",
+              "referenceFanKey",
+              "refreshQuickButtons",
+              "showQuickMenu",
+              "trayStartup",
+              "修改场景名称",
+              "修改字体颜色",
+              "字体颜色跟随 ARGB 风扇",
+              "恢复默认场景名称",
+              "恢复默认字体颜色",
+              "开机直接进入系统托盘",
+              "#FFFFFF",
+              "#FFD364",
+              "#84EB96",
+              "#94EB92",
+              "#5AD6FF",
+              "#C86B0F",
+              "#C85F0F",
+              "#FFAA32",
+              "#1E3A5F",
+              "RAM_COUNT = 10",
+              "ARGB_COUNT = 65",
+              "RAM_MODE_DELAY = 150",
+              "RAM_WRITE_DELAY = 120",
+              "OTHER_WRITE_DELAY = 35",
+              "PREVIEW_DELAY = 350",
+              "AUDA0-E6K5-0101",
+              "LuminaCore.log",
+              "WaitForDetection BEGIN",
+              "3.0.0-alpha.5.2"
+          ]
+
+          for item in required:
+
+              if item not in cpp:
+                  raise RuntimeError(
+                      f"Alpha 5.2 source verification failed: {item}"
+                  )
+
+          native.write_text(
+              cpp,
+              encoding="utf-8"
+          )
+
+          print("===================================================")
+          print("LUMINA RGB V3.0 Alpha 5.2 source patch completed")
+          print("Calibrated hardware colors: 21")
+          print("Factory presets: 3")
+          print("Custom quick button names: INCLUDED")
+          print("Dynamic font colors: INCLUDED")
+          print("Tray startup controls: INCLUDED")
+          print("Protected hardware functions: UNCHANGED")
+          print("Physical hardware: NOT TESTED")
+          print("===================================================")
+
       - name: Verify generated source
         shell: pwsh
         run: |
@@ -4827,7 +6444,7 @@ jobs:
               -Encoding utf8
 
           @'
-          LUMINA RGB V3.0 Alpha 5 Native
+          LUMINA RGB V3.0 Alpha 5.2 Native
 
           Embedded hardware engine:
           https://github.com/CalcProgrammer1/OpenRGB
@@ -5057,11 +6674,11 @@ jobs:
                 LUMINA RGB Native Hardware Controller
               </Description>
 
-              <Version>3.0.0-alpha.5.1</Version>
+              <Version>3.0.0-alpha.5.2</Version>
 
-              <AssemblyVersion>3.0.5.1</AssemblyVersion>
+              <AssemblyVersion>3.0.5.2</AssemblyVersion>
 
-              <FileVersion>3.0.5.1</FileVersion>
+              <FileVersion>3.0.5.2</FileVersion>
 
               <RuntimeIdentifier>win-x64</RuntimeIdentifier>
 
@@ -5353,7 +6970,7 @@ jobs:
             release/NOTICE.txt
 
           Write-Host "==========================================="
-          Write-Host "LUMINA RGB V3.0 Alpha 5 Native"
+          Write-Host "LUMINA RGB V3.0 Alpha 5.2 Native"
           Write-Host "==========================================="
           Write-Host "Native core build: PASSED"
           Write-Host "Qt deployment: PASSED"
@@ -5372,7 +6989,7 @@ jobs:
       - name: Upload LUMINA RGB standalone EXE
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5.1-Windows-x64
+          name: LUMINA-RGB-V3.0-Alpha5.2-Windows-x64
           path: |
             release/LUMINA-RGB.exe
             release/SHA256.txt
@@ -5383,7 +7000,7 @@ jobs:
       - name: Upload portable diagnostic version
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5.1-Portable
+          name: LUMINA-RGB-V3.0-Alpha5.2-Portable
           path: portable/
           if-no-files-found: error
           retention-days: 30
@@ -5392,7 +7009,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5.1-Source
+          name: LUMINA-RGB-V3.0-Alpha5.2-Source
           path: |
             source-package/
             engine/LuminaNative.cpp
