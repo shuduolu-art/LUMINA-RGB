@@ -1,4 +1,4 @@
-name: LUMINA RGB V3.0 Alpha 5.2 Native
+name: LUMINA RGB V3.0 Alpha 5.3 Native
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    name: Build LUMINA RGB Alpha 5.2 Windows x64
+    name: Build LUMINA RGB Alpha 5.3 Windows x64
     runs-on: windows-2022
     timeout-minutes: 240
 
@@ -6364,6 +6364,1210 @@ jobs:
           print("Physical hardware: NOT TESTED")
           print("===================================================")
 
+      - name: Apply Alpha 5.3 configuration stability fixes
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+
+          print("LUMINA_ALPHA53_CONFIG_FIX")
+
+          native = Path("engine/LuminaNative.cpp")
+
+          cpp = native.read_text(encoding="utf-8-sig")
+
+          original = cpp
+
+          def once(old, new, description):
+              global cpp
+
+              count = cpp.count(old)
+
+              if count != 1:
+                  raise RuntimeError(
+                      f"{description}: expected 1 match, got {count}"
+                  )
+
+              cpp = cpp.replace(old, new, 1)
+
+              print("PATCH:", description)
+
+          def span(begin, end, replacement, description):
+              global cpp
+
+              if cpp.count(begin) != 1:
+                  raise RuntimeError(
+                      f"{description}: invalid begin marker"
+                  )
+
+              a = cpp.index(begin)
+
+              b = cpp.find(end, a + len(begin))
+
+              if b < 0:
+                  raise RuntimeError(
+                      f"{description}: missing end marker"
+                  )
+
+              cpp = cpp[:a] + replacement + cpp[b:]
+
+              print("PATCH:", description)
+
+          def section(text, begin, end):
+              a = text.index(begin)
+              b = text.index(end, a + len(begin))
+              return text[a:b].strip()
+
+          # ========================================================
+          # Alpha 5.3 headers and isolated test configuration folder
+          # ========================================================
+
+          once(
+              "#include <QSaveFile>",
+              """#include <QSaveFile>
+          #include <QTemporaryDir>
+          #include <QCryptographicHash>
+          #include <QJsonParseError>""",
+              "Configuration support headers"
+          )
+
+          once(
+              "static QString configFolder()\n{",
+              r'''static QString luminaTestConfigFolder;
+
+          static QString configFolder()
+          {
+              if(!luminaTestConfigFolder.isEmpty())
+                  return luminaTestConfigFolder;''',
+              "Isolated configuration self-test directory"
+          )
+
+          # ========================================================
+          # Detailed atomic configuration writes
+          # ========================================================
+
+          writer = r'''static QString lastConfigWriteError;
+
+          static bool writeObject(
+              const QString& path,
+              const Object& data
+          )
+          {
+              lastConfigWriteError.clear();
+
+              QSaveFile file(path);
+
+              file.setDirectWriteFallback(false);
+
+              auto fail = [&](const QString& stage)
+              {
+                  lastConfigWriteError =
+                      QString("%1: %2 (Qt=%3)")
+                          .arg(stage)
+                          .arg(file.errorString())
+                          .arg(static_cast<int>(file.error()));
+
+                  coreLog(
+                      "CONFIG_WRITE_FAILED path=[" +
+                      path + "] " + lastConfigWriteError
+                  );
+
+                  return false;
+              };
+
+              const QByteArray bytes =
+                  QJsonDocument(data).toJson(
+                      QJsonDocument::Indented
+                  );
+
+              if(bytes.isEmpty() ||
+                 bytes.size() > 16 * 1024 * 1024)
+              {
+                  lastConfigWriteError =
+                      "SERIALIZE: invalid configuration size";
+
+                  coreLog(lastConfigWriteError);
+
+                  return false;
+              }
+
+              if(!file.open(QIODevice::WriteOnly))
+                  return fail("OPEN");
+
+              const qint64 written = file.write(bytes);
+
+              if(written != bytes.size())
+              {
+                  fail("WRITE");
+
+                  file.cancelWriting();
+
+                  return false;
+              }
+
+              if(!file.commit())
+                  return fail("COMMIT");
+
+              QFile verify(path);
+
+              if(!verify.open(QIODevice::ReadOnly))
+              {
+                  lastConfigWriteError =
+                      "VERIFY_OPEN: " + verify.errorString();
+
+                  coreLog(
+                      "CONFIG_VERIFY_FAILED path=[" +
+                      path + "] " + lastConfigWriteError
+                  );
+
+                  return false;
+              }
+
+              const QByteArray actual = verify.readAll();
+
+              const bool readOK =
+                  verify.error() == QFileDevice::NoError;
+
+              verify.close();
+
+              if(!readOK || actual != bytes)
+              {
+                  lastConfigWriteError =
+                      "VERIFY_CONTENT: readback mismatch";
+
+                  coreLog(
+                      "CONFIG_VERIFY_FAILED path=[" +
+                      path + "] " + lastConfigWriteError
+                  );
+
+                  return false;
+              }
+
+              return true;
+          }
+
+          '''
+
+          span(
+              "static bool writeObject(",
+              "struct Target",
+              writer,
+              "Atomic writes with detailed open/write/commit diagnostics"
+          )
+
+          # ========================================================
+          # Config revision and factory correction
+          # ========================================================
+
+          once(
+              '{"presetRevision", 52}',
+              '{"presetRevision", 53}',
+              "Default configuration revision 53"
+          )
+
+          if cpp.count("#C86B0F") != 2:
+              raise RuntimeError(
+                  "Unexpected original gold calibration count"
+              )
+
+          cpp = cpp.replace("#C86B0F", "#C26B0F")
+
+          print("PATCH: ROG Gold calibrated to #C26B0F")
+
+          once(
+              ').toInt() != 52)\n        return 85;',
+              ').toInt() != 53)\n        return 85;',
+              "Configuration revision self-test"
+          )
+
+          # ========================================================
+          # Non-destructive configuration normalization
+          # ========================================================
+
+          support = r'''
+          static Object normalizeAlpha53(Object next)
+          {
+              Object collection =
+                  next.value("scenes").toObject();
+
+              for(const QString& key : builtinScenes())
+              {
+                  const Object defaults =
+                      factoryScene(key);
+
+                  Object scene =
+                      collection.value(key).toObject();
+
+                  if(scene.isEmpty())
+                  {
+                      collection[key] = defaults;
+
+                      continue;
+                  }
+
+                  Object zones =
+                      scene.value("zones").toObject();
+
+                  const Object factoryZones =
+                      defaults.value("zones").toObject();
+
+                  for(auto it = factoryZones.constBegin();
+                      it != factoryZones.constEnd(); ++it)
+                  {
+                      if(!zones.contains(it.key()))
+                          zones[it.key()] = it.value();
+                  }
+
+                  scene["zones"] = zones;
+
+                  if(!validHex(
+                      scene.value("quickColor").toString()
+                  ))
+                  {
+                      scene["quickColor"] =
+                          factoryFontColor(key);
+                  }
+
+                  if(!scene.value("followFan").isBool())
+                      scene["followFan"] = true;
+
+                  collection[key] = scene;
+              }
+
+              next["scenes"] = collection;
+
+              if(!next.value("quickSceneNames").isObject())
+                  next["quickSceneNames"] = Object{};
+
+              next["presetRevision"] = 53;
+
+              return next;
+          }
+
+          static bool readConfigObject(
+              const QString& path,
+              Object& result,
+              QString& error
+          )
+          {
+              error.clear();
+
+              QFile file(path);
+
+              if(!file.open(QIODevice::ReadOnly))
+              {
+                  error = "OPEN: " + file.errorString();
+
+                  return false;
+              }
+
+              if(file.size() <= 0 ||
+                 file.size() > 16 * 1024 * 1024)
+              {
+                  error = "SIZE: invalid configuration size";
+
+                  file.close();
+
+                  return false;
+              }
+
+              const QByteArray bytes = file.readAll();
+
+              const bool ok =
+                  file.error() == QFileDevice::NoError;
+
+              const QString readError = file.errorString();
+
+              file.close();
+
+              // The input file is closed before any migration
+              // attempts to replace the original file.
+
+              if(!ok)
+              {
+                  error = "READ: " + readError;
+
+                  return false;
+              }
+
+              QJsonParseError parseError{};
+
+              const QJsonDocument document =
+                  QJsonDocument::fromJson(
+                      bytes,
+                      &parseError
+                  );
+
+              if(parseError.error != QJsonParseError::NoError ||
+                 !document.isObject())
+              {
+                  error =
+                      "JSON: " + parseError.errorString();
+
+                  return false;
+              }
+
+              const Object loaded = document.object();
+
+              if(!validConfig(loaded))
+              {
+                  error = "VALIDATION: invalid Alpha 5 structure";
+
+                  return false;
+              }
+
+              result = loaded;
+
+              return true;
+          }
+
+          static bool backupBeforeAlpha53(
+              const Object& expected,
+              QString& error
+          )
+          {
+              error.clear();
+
+              const QString path = configFile();
+
+              QFile originalFile(path);
+
+              if(!originalFile.open(QIODevice::ReadOnly))
+              {
+                  error = originalFile.errorString();
+
+                  return false;
+              }
+
+              if(originalFile.size() <= 0 ||
+                 originalFile.size() > 16 * 1024 * 1024)
+              {
+                  error = "Invalid backup source size";
+
+                  originalFile.close();
+
+                  return false;
+              }
+
+              const QByteArray bytes = originalFile.readAll();
+
+              const bool readOK =
+                  originalFile.error() == QFileDevice::NoError;
+
+              originalFile.close();
+
+              if(!readOK ||
+                 QJsonDocument::fromJson(bytes).object() != expected)
+              {
+                  error = "Source changed during migration";
+
+                  return false;
+              }
+
+              const QString digest = QString::fromLatin1(
+                  QCryptographicHash::hash(
+                      bytes,
+                      QCryptographicHash::Sha256
+                  ).toHex()
+              );
+
+              const QString destination =
+                  configFolder() +
+                  "/lumina-alpha5-before-5.3-" +
+                  digest + ".json";
+
+              if(!QFile::exists(destination))
+              {
+                  QFile input(path);
+
+                  if(!input.copy(destination))
+                  {
+                      error = input.errorString();
+
+                      return false;
+                  }
+
+                  coreLog(
+                      "Alpha 5.3 migration backup created: " +
+                      destination
+                  );
+              }
+              else
+              {
+                  coreLog(
+                      "Alpha 5.3 reusing migration backup: " +
+                      destination
+                  );
+              }
+
+              QFile verify(destination);
+
+              if(!verify.open(QIODevice::ReadOnly))
+              {
+                  error = verify.errorString();
+
+                  return false;
+              }
+
+              if(verify.size() != bytes.size())
+              {
+                  error = "Backup size mismatch";
+
+                  verify.close();
+
+                  return false;
+              }
+
+              const QByteArray copy = verify.readAll();
+
+              const bool verified =
+                  verify.error() == QFileDevice::NoError &&
+                  copy == bytes;
+
+              verify.close();
+
+              if(!verified)
+              {
+                  error = "Backup content mismatch";
+
+                  return false;
+              }
+
+              return true;
+          }
+
+          '''
+
+          once(
+              "class LuminaWindow final :",
+              support + "class LuminaWindow final :",
+              "Non-destructive migration and verified backups"
+          )
+
+          # ========================================================
+          # Replace Alpha 5.2 migration and loader
+          # ========================================================
+
+          loader = r'''QString configurationProblem;
+
+              void configFailure(
+                  const QString& reason
+              )
+              {
+                  configError = true;
+
+                  configurationProblem = reason;
+
+                  coreLog(
+                      "CONFIG_ERROR: " + reason
+                  );
+              }
+
+              void migrateAlpha53()
+              {
+                  if(configError)
+                      return;
+
+                  const int revision =
+                      database.value("presetRevision").toInt();
+
+                  if(revision > 53)
+                  {
+                      configFailure(
+                          "配置来自更高版本，已暂停写入"
+                      );
+
+                      return;
+                  }
+
+                  const Object next =
+                      normalizeAlpha53(database);
+
+                  if(next == database)
+                  {
+                      coreLog(
+                          "Alpha 5.3 configuration already current"
+                      );
+
+                      return;
+                  }
+
+                  if(!validConfig(next))
+                  {
+                      configFailure(
+                          "配置迁移校验失败，原文件已保留"
+                      );
+
+                      return;
+                  }
+
+                  QString error;
+
+                  if(QFile::exists(configFile()))
+                  {
+                      if(!backupBeforeAlpha53(database, error))
+                      {
+                          configFailure(
+                              "迁移备份失败：" + error
+                          );
+
+                          return;
+                      }
+                  }
+
+                  if(!writeObject(configFile(), next))
+                  {
+                      configFailure(
+                          "配置升级保存失败：" +
+                          lastConfigWriteError
+                      );
+
+                      return;
+                  }
+
+                  Object reloaded;
+
+                  if(!readConfigObject(
+                      configFile(), reloaded, error
+                  ) || reloaded != next)
+                  {
+                      configFailure(
+                          "配置升级回读失败：" + error
+                      );
+
+                      return;
+                  }
+
+                  database = reloaded;
+
+                  coreLog(
+                      "Alpha 5.3 migration completed"
+                  );
+              }
+
+              void loadConfig()
+              {
+                  configError = false;
+
+                  configurationProblem.clear();
+
+                  database = defaultConfig();
+
+                  const QString path = configFile();
+
+                  if(QFile::exists(path))
+                  {
+                      Object loaded;
+
+                      QString error;
+
+                      if(readConfigObject(path, loaded, error))
+                      {
+                          database = loaded;
+
+                          coreLog(
+                              "Alpha 5.3 configuration read and closed"
+                          );
+
+                          migrateAlpha53();
+                      }
+                      else
+                      {
+                          configFailure(
+                              "主配置读取失败：" + error
+                          );
+
+                          Object recovery;
+
+                          QString backupError;
+
+                          if(readConfigObject(
+                              backupFile(),
+                              recovery,
+                              backupError
+                          ))
+                          {
+                              database = recovery;
+
+                              configurationProblem =
+                                  "主配置异常，已加载有效备份（只读），请确认后导入";
+
+                              coreLog(
+                                  "Valid backup loaded in read-only mode"
+                              );
+                          }
+                      }
+                  }
+
+                  auto collection =
+                      database.value("scenes").toObject();
+
+                  for(const QString& name : builtinScenes())
+                  {
+                      if(!collection.contains(name))
+                          collection[name] = factoryScene(name);
+                  }
+
+                  database["scenes"] = collection;
+
+                  active =
+                      database.value("active").toString();
+
+                  draft =
+                      collection.value(active).toObject();
+              }
+
+              '''
+
+          span(
+              "void migrateAlpha52()",
+              "bool persist(const Object& next)",
+              loader,
+              "Close configuration handles before migration"
+          )
+
+          # ========================================================
+          # Reliable persistence
+          # ========================================================
+
+          persist = r'''bool persist(
+                  const Object& next,
+                  bool recoveryImport = false
+              )
+              {
+                  if(configError && !recoveryImport)
+                  {
+                      message(
+                          configurationProblem.isEmpty()
+                          ? QString("配置暂不可写，请检查诊断日志")
+                          : configurationProblem,
+                          true
+                      );
+
+                      return false;
+                  }
+
+                  if(!validConfig(next))
+                  {
+                      message("配置校验失败", true);
+
+                      return false;
+                  }
+
+                  if(QFile::exists(configFile()) &&
+                     !recoveryImport)
+                  {
+                      Object current;
+
+                      QString error;
+
+                      if(!readConfigObject(
+                          configFile(), current, error
+                      ))
+                      {
+                          configFailure(
+                              "保存前读取原配置失败：" + error
+                          );
+
+                          message(configurationProblem, true);
+
+                          return false;
+                      }
+
+                      if(current != database)
+                      {
+                          configFailure(
+                              "配置已被其他程序修改，请重启后重试"
+                          );
+
+                          message(configurationProblem, true);
+
+                          return false;
+                      }
+
+                      if(!writeObject(backupFile(), current))
+                      {
+                          message(
+                              "配置备份失败：" +
+                              lastConfigWriteError,
+                              true
+                          );
+
+                          return false;
+                      }
+                  }
+
+                  if(!writeObject(configFile(), next))
+                  {
+                      configFailure(
+                          "配置保存失败：" +
+                          lastConfigWriteError
+                      );
+
+                      message(configurationProblem, true);
+
+                      return false;
+                  }
+
+                  database = next;
+
+                  configError = false;
+
+                  configurationProblem.clear();
+
+                  return true;
+              }
+
+              '''
+
+          span(
+              "bool persist(const Object& next)",
+              "void configureHeaders()",
+              persist,
+              "Verified persistence and backup protection"
+          )
+
+          # ========================================================
+          # Import normalization and recovery protection
+          # ========================================================
+
+          once(
+              'incoming["presetRevision"] = 52;',
+              r'''if(incoming.value("presetRevision").toInt() > 53)
+                  {
+                      message("不能导入更高版本配置", true);
+
+                      return;
+                  }
+
+                  incoming = normalizeAlpha53(incoming);
+
+                  if(!validConfig(incoming))
+                  {
+                      message("导入配置升级校验失败", true);
+
+                      return;
+                  }''',
+              "Normalize imported configurations"
+          )
+
+          once(
+              "if(!persist(incoming))",
+              "if(!persist(incoming, previousError))",
+              "Protect valid backups during recovery imports"
+          )
+
+          once(
+              "configError = previousError;",
+              "configError = configError || previousError;",
+              "Preserve import failure state"
+          )
+
+          once(
+              '"配置异常，自动恢复已暂停",',
+              r'''configurationProblem.isEmpty()
+                              ? QString("配置异常，自动恢复已暂停")
+                              : configurationProblem,''',
+              "Show actual configuration error reason"
+          )
+
+          once(
+              'message("配置已导入，请点击应用全部");',
+              r'''if(configError)
+                      {
+                          message(configurationProblem, true);
+
+                          return;
+                      }
+
+                      message("配置已导入，请点击应用全部");''',
+              "Report import reload failures"
+          )
+
+          # ========================================================
+          # Configuration migration regression test
+          # ========================================================
+
+          test_method = r'''
+              bool configurationRegressionTest()
+              {
+                  if(luminaTestConfigFolder.isEmpty())
+                      return false;
+
+                  Object legacy = defaultConfig();
+
+                  legacy.remove("presetRevision");
+                  legacy.remove("quickSceneNames");
+
+                  legacy["active"] = "暖金色";
+                  legacy["automatic"] = true;
+                  legacy["resume"] = false;
+                  legacy["delay"] = 2;
+
+                  Object collection =
+                      legacy.value("scenes").toObject();
+
+                  for(const auto& key : builtinScenes())
+                  {
+                      Object scene =
+                          collection.value(key).toObject();
+
+                      scene.remove("quickColor");
+                      scene.remove("followFan");
+
+                      collection[key] = scene;
+                  }
+
+                  Object gold =
+                      collection.value("暖金色").toObject();
+
+                  Object zones =
+                      gold.value("zones").toObject();
+
+                  Object logo =
+                      zones.value("01_ROG_LOGO").toObject();
+
+                  // Deliberately different from factory calibration.
+                  logo["color"] = "#A1640C";
+                  logo["brightness"] = 73;
+                  logo["enabled"] = false;
+
+                  zones["01_ROG_LOGO"] = logo;
+
+                  gold["zones"] = zones;
+                  gold["master"] = 87;
+
+                  collection["暖金色"] = gold;
+
+                  collection["青冷蓝"] =
+                      collection.value("暖白色");
+
+                  legacy["scenes"] = collection;
+
+                  if(!validConfig(legacy))
+                      return false;
+
+                  if(!writeObject(configFile(), legacy))
+                      return false;
+
+                  loadConfig();
+
+                  if(configError)
+                      return false;
+
+                  if(database.value(
+                      "presetRevision"
+                  ).toInt() != 53)
+                      return false;
+
+                  if(active != "暖金色")
+                      return false;
+
+                  if(database.value("delay").toInt() != 2)
+                      return false;
+
+                  if(!database.value("automatic").toBool())
+                      return false;
+
+                  const Object migratedScenes =
+                      database.value("scenes").toObject();
+
+                  if(migratedScenes.size() != 4)
+                      return false;
+
+                  if(migratedScenes.value("青冷蓝") !=
+                     collection.value("青冷蓝"))
+                      return false;
+
+                  const Object newGold =
+                      migratedScenes.value("暖金色").toObject();
+
+                  if(newGold.value("master").toInt() != 87)
+                      return false;
+
+                  if(newGold.value("zones").toObject()
+                      .value("01_ROG_LOGO").toObject() != logo)
+                      return false;
+
+                  if(newGold.value("quickColor").toString()
+                      != "#FFAA32")
+                      return false;
+
+                  if(!newGold.value("followFan").toBool())
+                      return false;
+
+                  const Object firstMigration = database;
+
+                  loadConfig();
+
+                  if(configError || database != firstMigration)
+                      return false;
+
+                  QDir directory(configFolder());
+
+                  const QStringList backups =
+                      directory.entryList(
+                          QStringList{
+                              "lumina-alpha5-before-5.3-*.json"
+                          },
+                          QDir::Files
+                      );
+
+                  if(backups.size() != 1)
+                      return false;
+
+                  Object backupData;
+
+                  QString readError;
+
+                  if(!readConfigObject(
+                      directory.filePath(backups.first()),
+                      backupData,
+                      readError
+                  ))
+                      return false;
+
+                  if(backupData != legacy)
+                      return false;
+
+                  Object next = database;
+
+                  next["active"] = "青冷蓝";
+
+                  if(!persist(next))
+                      return false;
+
+                  loadConfig();
+
+                  if(configError || active != "青冷蓝")
+                      return false;
+
+                  Object regularBackup;
+
+                  if(!readConfigObject(
+                      backupFile(),
+                      regularBackup,
+                      readError
+                  ))
+                      return false;
+
+                  if(regularBackup != firstMigration)
+                      return false;
+
+                  // Verify valid backup recovery without replacing
+                  // the intentionally damaged main test file.
+                  QFile damaged(configFile());
+
+                  if(!damaged.open(
+                      QIODevice::WriteOnly |
+                      QIODevice::Truncate
+                  ))
+                      return false;
+
+                  if(damaged.write("{broken") != 7)
+                      return false;
+
+                  damaged.close();
+
+                  loadConfig();
+
+                  if(!configError || database != firstMigration)
+                      return false;
+
+                  QFile unchanged(configFile());
+
+                  if(!unchanged.open(QIODevice::ReadOnly))
+                      return false;
+
+                  const QByteArray damagedContent =
+                      unchanged.readAll();
+
+                  unchanged.close();
+
+                  if(damagedContent != "{broken")
+                      return false;
+
+                  return true;
+              }
+
+              '''
+
+          once(
+              "void onResume()",
+              test_method + "void onResume()",
+              "Real disk configuration regression test"
+          )
+
+          once(
+              "LuminaWindow window(nullptr, true);",
+              r'''QTemporaryDir testDirectory;
+
+              if(!testDirectory.isValid())
+                  return 100;
+
+              luminaTestConfigFolder = testDirectory.path();
+
+              LuminaWindow window(nullptr, true);''',
+              "Use isolated temporary configuration storage"
+          )
+
+          once(
+              "if(!trayFound)\n        return 89;",
+              r'''if(!trayFound)
+                  return 89;
+
+              if(!window.configurationRegressionTest())
+                  return 101;
+
+              luminaTestConfigFolder.clear();''',
+              "Execute migration and persistence regression tests"
+          )
+
+          # ========================================================
+          # Version update
+          # ========================================================
+
+          cpp = cpp.replace(
+              "Alpha 5.2",
+              "Alpha 5.3"
+          )
+
+          cpp = cpp.replace(
+              "3.0.0-alpha.5.2",
+              "3.0.0-alpha.5.3"
+          )
+
+          # ========================================================
+          # Preserve hardware-critical functions
+          # ========================================================
+
+          protected_sections = [
+              (
+                  "static bool targetRam(Device* d)",
+                  "static bool targetBoard(Device* d)"
+              ),
+              (
+                  "static bool targetBoard(Device* d)",
+                  "static bool targetGpu(Device* d)"
+              ),
+              (
+                  "static bool targetGpu(Device* d)",
+                  "static int headerNumber("
+              ),
+              (
+                  "void configureHeaders()",
+                  "QVector<Target> discover()"
+              ),
+              (
+                  "QVector<Target> discover()",
+                  "Device* resolve("
+              ),
+              (
+                  "Device* resolve(",
+                  "QColor initialColor("
+              ),
+              (
+                  "void runJob(",
+                  "void apply("
+              ),
+              (
+                  "void apply(",
+                  "void updateTitle()"
+              ),
+              (
+                  "void changed(int field)",
+                  "void group(int groupNumber)"
+              )
+          ]
+
+          for begin, end in protected_sections:
+
+              before = section(original, begin, end)
+              after = section(cpp, begin, end)
+
+              if before != after:
+                  raise RuntimeError(
+                      "Hardware-critical section changed: " + begin
+                  )
+
+              print("PRESERVED:", begin)
+
+          required = [
+              "normalizeAlpha53",
+              "migrateAlpha53",
+              "readConfigObject",
+              "backupBeforeAlpha53",
+              "configurationRegressionTest",
+              "luminaTestConfigFolder",
+              "QTemporaryDir testDirectory",
+              "CONFIG_WRITE_FAILED",
+              "CONFIG_VERIFY_FAILED",
+              "lastConfigWriteError",
+              "configurationProblem",
+              "Alpha 5.3 migration completed",
+              "Alpha 5.3 configuration already current",
+              "file.setDirectWriteFallback(false)",
+              "QJsonParseError",
+              "QCryptographicHash::Sha256",
+              "#C26B0F",
+              "#C85F0F",
+              "#FFD364",
+              "#94EB92",
+              "#84EB96",
+              "#5AD6FF",
+              "#FFAA32",
+              "#1E3A5F",
+              "3.0.0-alpha.5.3",
+              "quickButtons",
+              "quickTrayActions",
+              "referenceFanKey",
+              "trayStartup",
+              "ARGB_COUNT = 65",
+              "RAM_COUNT = 10",
+              "RAM_MODE_DELAY = 150",
+              "RAM_WRITE_DELAY = 120",
+              "OTHER_WRITE_DELAY = 35",
+              "PREVIEW_DELAY = 350",
+              "AUDA0-E6K5-0101",
+              "LuminaCore.log"
+          ]
+
+          for item in required:
+
+              if item not in cpp:
+                  raise RuntimeError(
+                      "Alpha 5.3 verification failed: " + item
+                  )
+
+          for forbidden in [
+              "void migrateAlpha52()",
+              "migrateAlpha52();",
+              "#C86B0F",
+              "原配置异常，请先导入有效配置"
+          ]:
+
+              if forbidden in cpp:
+                  raise RuntimeError(
+                      "Obsolete Alpha 5.2 code remains: " + forbidden
+                  )
+
+          native.write_text(
+              cpp,
+              encoding="utf-8"
+          )
+
+          print("==================================================")
+          print("LUMINA RGB V3.0 Alpha 5.3 source patch completed")
+          print("Input file closure before migration: INCLUDED")
+          print("Non-destructive color migration: INCLUDED")
+          print("Verified configuration backup: INCLUDED")
+          print("Atomic save diagnostics: INCLUDED")
+          print("Configuration regression test: INCLUDED")
+          print("ROG Gold calibration: #C26B0F")
+          print("Hardware-critical sections: UNCHANGED")
+          print("Physical hardware: NOT TESTED")
+          print("==================================================")
+
       - name: Verify generated source
         shell: pwsh
         run: |
@@ -6444,7 +7648,7 @@ jobs:
               -Encoding utf8
 
           @'
-          LUMINA RGB V3.0 Alpha 5.2 Native
+          LUMINA RGB V3.0 Alpha 5.3 Native
 
           Embedded hardware engine:
           https://github.com/CalcProgrammer1/OpenRGB
@@ -6630,6 +7834,11 @@ jobs:
               throw "Native self-test failed: $($process.ExitCode)"
           }
 
+          Write-Host "Alpha 5.3 migration test: PASSED"
+          Write-Host "Original color preservation: PASSED"
+          Write-Host "Configuration readback: PASSED"
+          Write-Host "Backup recovery test: PASSED"
+          Write-Host "Repeated migration test: PASSED"
           Write-Host "Color calculation: PASSED"
           Write-Host "Configuration validation: PASSED"
           Write-Host "Zone matching: PASSED"
@@ -6674,11 +7883,11 @@ jobs:
                 LUMINA RGB Native Hardware Controller
               </Description>
 
-              <Version>3.0.0-alpha.5.2</Version>
+              <Version>3.0.0-alpha.5.3</Version>
 
-              <AssemblyVersion>3.0.5.2</AssemblyVersion>
+              <AssemblyVersion>3.0.5.3</AssemblyVersion>
 
-              <FileVersion>3.0.5.2</FileVersion>
+              <FileVersion>3.0.5.3</FileVersion>
 
               <RuntimeIdentifier>win-x64</RuntimeIdentifier>
 
@@ -6970,7 +8179,7 @@ jobs:
             release/NOTICE.txt
 
           Write-Host "==========================================="
-          Write-Host "LUMINA RGB V3.0 Alpha 5.2 Native"
+          Write-Host "LUMINA RGB V3.0 Alpha 5.3 Native"
           Write-Host "==========================================="
           Write-Host "Native core build: PASSED"
           Write-Host "Qt deployment: PASSED"
@@ -6989,7 +8198,7 @@ jobs:
       - name: Upload LUMINA RGB standalone EXE
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5.2-Windows-x64
+          name: LUMINA-RGB-V3.0-Alpha5.3-Windows-x64
           path: |
             release/LUMINA-RGB.exe
             release/SHA256.txt
@@ -7000,7 +8209,7 @@ jobs:
       - name: Upload portable diagnostic version
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5.2-Portable
+          name: LUMINA-RGB-V3.0-Alpha5.3-Portable
           path: portable/
           if-no-files-found: error
           retention-days: 30
@@ -7009,7 +8218,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: LUMINA-RGB-V3.0-Alpha5.2-Source
+          name: LUMINA-RGB-V3.0-Alpha5.3-Source
           path: |
             source-package/
             engine/LuminaNative.cpp
