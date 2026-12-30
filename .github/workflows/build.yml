@@ -231,6 +231,22 @@ jobs:
           installer.mkdir(exist_ok=True)
 
           setup = r"""
+          #preproc ispp
+
+          ; =====================================================
+          ; LUMINA RGB V3.0 Alpha 5.4
+          ; Native Inno Setup compiler version validation
+          ; Do not depend on ISCC.exe Windows file metadata
+          ; =====================================================
+
+          #if VER < EncodeVer(6,5,0)
+            #error LUMINA requires Inno Setup 6.5.0 or newer.
+          #endif
+
+          #if VER >= EncodeVer(7,0,0)
+            #error LUMINA requires Inno Setup 6.x. Version 7 is not enabled.
+          #endif
+
           [Setup]
           AppId=LUMINA.RGB.Native.Windows.x64
           AppName=LUMINA RGB
@@ -344,17 +360,78 @@ jobs:
               $iscc = $command.Source
           }
 
-          $version = (Get-Item -LiteralPath $iscc).VersionInfo
+          # =====================================================
+          # LUMINA Alpha 5.4 Inno Setup detection repair
+          # Windows file metadata is diagnostic only.
+          # The actual compiler version is checked inside the ISS.
+          # =====================================================
 
+          $iscc = (Resolve-Path -LiteralPath $iscc).Path
+
+          Write-Host "============================================"
+          Write-Host "LUMINA RGB Alpha 5.4 Installer Preflight"
+          Write-Host "============================================"
           Write-Host "Compiler: $iscc"
-          Write-Host "Version: $($version.FileVersion)"
 
-          if (
-              $version.FileMajorPart -ne 6 -or
-              $version.FileMinorPart -lt 5
-          ) {
-              throw "This workflow requires Inno Setup 6.5 or newer within version 6"
+          try {
+              $compilerInfo = (
+                  Get-Item -LiteralPath $iscc
+              ).VersionInfo
+
+              $fileVersion = $compilerInfo.FileVersion
+              $productVersion = $compilerInfo.ProductVersion
+
+              Write-Host "File version: $fileVersion"
+              Write-Host "Product version: $productVersion"
+
+              if (
+                  [string]::IsNullOrWhiteSpace($fileVersion) -or
+                  $fileVersion -eq "0.0.0.0" -or
+                  $compilerInfo.FileMajorPart -eq 0
+              ) {
+                  Write-Warning (
+                      "ISCC.exe file version metadata is unavailable. " +
+                      "Using native Inno Setup compiler validation."
+                  )
+              }
           }
+          catch {
+              Write-Warning (
+                  "Unable to read compiler file metadata: " +
+                  $_.Exception.Message
+              )
+          }
+
+          Write-Host "Version validation: Native ISPP VER"
+          Write-Host "Minimum version: 6.5.0"
+          Write-Host "Maximum version: Below 7.0.0"
+
+          $installerSource = "installer\LuminaSetup.iss"
+
+          if (!(Test-Path -LiteralPath $installerSource -PathType Leaf)) {
+              throw "Installer source unavailable"
+          }
+
+          $installerText = Get-Content `
+            -LiteralPath $installerSource `
+            -Raw `
+            -Encoding utf8
+
+          $versionChecks = @(
+              "#preproc ispp",
+              "#if VER < EncodeVer(6,5,0)",
+              "#if VER >= EncodeVer(7,0,0)"
+          )
+
+          foreach ($check in $versionChecks) {
+              if (!$installerText.Contains($check)) {
+                  throw "Installer version protection missing: $check"
+              }
+          }
+
+          Write-Host "Native version protection: PRESENT"
+          Write-Host "Starting actual installer compilation check..."
+          Write-Host "============================================"
 
           $language = "installer\Languages\ChineseSimplified.isl"
 
