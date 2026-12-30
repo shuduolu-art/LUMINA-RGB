@@ -55,6 +55,390 @@ jobs:
           New-Item -ItemType Directory -Force installer
           New-Item -ItemType Directory -Force source-package
 
+      - name: Prepare Inno Setup Chinese language
+        shell: python
+        run: |
+          from pathlib import Path
+          import base64
+          import hashlib
+          import zlib
+
+          expected = "7d544b9bb1d142cfa11f2e5d3cc8abe2e55f8e066c5124e3772675aa236e1278"
+
+          payload = (
+              "eNrNPG1bFNeS3+dX9IdV4a5AQGOiyeRZXjThUdCIiZtN8uzTzDTQy9A9t7tH5H7CF95UBCKKKEZRVKLCYDSIDMh/uTvdM/Mpf2Gr"
+              "Tp3TfbpnBk3ufXb3QwzTXVXnnKo6dert9GfKX/7yF6XdMEylS3MyaeWcZtm6aSiH6j+u/+hfldY+3dBsTenSB9IpvUfXksqAZttq"
+              "r2YjZuyz2GfKGVNJmoNGylSTSsbWrLqEaTiW3p1xANqxVMNOqQ7QtBWzR3H6dFvp0VPafqXXVBzzCBBQlD7HSdtHGhr+y7LNHmdQ"
+              "tbR60+ptQDi7QbcZkQY2WKfpaEeUs32aEZA2eomso5139sNcFMN0FDWZVNKapZtJW6mpr4WhAEhTNCMJ0wBC/jKcPtVRknrS2Oco"
+              "feo5DcEGFDVlaWpyaL/SrSVUWJUCPHH6TPjDR0SuASHiGwxnswHEmGrGMQdgcgk1lRpSatR0GobGqaocRBk0M6mkYml2JuUougGk"
+              "nEHTx+/WEDip2+mUOqQla+vZ8jtU3XDgP+Bs95DyH8CG3j7VUL5TjV54e3RA1VNHlE8PfnKg6aPDjYf+7euv6xPmAMooEIPSrdqA"
+              "Dn8YGgxo9eMUzIyV0BAOVgBgmu2EUIC58K+QUq/u9GW6kXJDv26pdYcPNSAv6hgn6rjK1AUqUyeRglXEvj8B0z2ZZjrxIx+0x0yl"
+              "zEESpaWhnECFgMmgCqiTQwpQMy1HNZx6pUVT7Aw8B5GikBQVZApkMkYSlNfBXyiIfaFhFFtL4F/7ACutJ4DfDKhPS6WZOtbHEDoD"
+              "gu1UB7R4YXU4v30jv7Hi3RoD0u09init4HshFyCTMC0LSO+H4YEhAzBv4Ot5R0kBFwAzRPXzT1o+/eiLzw8e+/gA/Hu0qe2Lzw99"
+              "/OknXwBcc7eZcXzo9rb9tLoezdKMhIbU+nGrCBEkzYRdP6AnLBM3DBOFZtRl7AYT1MxOawm7AZgJ29L+z7RlOmbCTNkNA3ZdKqEn"
+              "G9TDmpo4fKixTvvkk2TdwUb1UN3hj9SP6xJao/pp90eJZPfhRCyYSvxfPvr0o4P+HFvNpHYKXvzZGfJ54f8PNDWAOqcaEkCyLg00"
+              "6/QkMBCVxrL9GYgB44cPHCJZOExLuTyGzAzTkpA5wJn9NaODZivIDV1NgYaBaHrUBDwyLaBj63/TbFlsqjFEFkrWRl8PQasSsNV6"
+              "hX1IgOBxP6eGYGe2wQBm7zEYgclZftAFw8QPy09aYP91gVnQzupJpy/+ScV3X2l6b58Tb/w49tlZLQVT1HzqXVqvqSnftIfesGEa"
+              "D8Lm6uD26ccYLBKtu7s5W5hdLixfdTenvAdjpYe3Y2ynNqfTZ3QnpcXd1YnioxF6eJZJR36u1Cl7GmPfGLoBeyuVCrAmN4rb26EX"
+              "xzKpFL3c06jw93wSHbqdqFeQ1WAD2o0e0xpg9oDA8zuL3oVsrNU0enRrgJ4VFleLq0uxo5ZlWvSkNDtfzGYFRTbdE0nLN8gx8aTL"
+              "US34izMiXri+5i4su2ujfD17Gv97+KJ3cdm79Kr45EIh97SQW3Gn537fuh8D5FYVTJnTCobF0c5oA+m4N/fAe3XTHb/r5jbzG6+9"
+              "uXWwCfncOhAhgsRZ982vaC5WHgZEjp7XEhIJb+JpcfEakSjcXXW3bwJC4c7l95D7CkzUGbAoePLFfZlOZ90ry8QQb30cmXdCtR3G"
+              "LLFuts49xh6DwJQ9TUeUPQeIS8fA5IFIbFBgLuZgRlub7toMTYp4Vcy+ye+seiuPijvz+Y1npblV0CFv/FZxeKR4/Y07dYumzJay"
+              "5k5kvYUXgBUM1AomMpN2+EBEGdbnTd53700R/T9C56R11jKN3m81qzLF37euweS829n8xnWascxYoF6YGAfS+Y1Jd2TLXX272wrZ"
+              "tGA2iEVy8afVbpxTU3rylGrBpnRgMijlm+MA6c5s53NLIGt36qJ3c+33rTsoBdhEtO3IszidMQyJ+7Q7Vx6BphZ3pgEXh6DNaH9L"
+              "PhkoQFcmjaeglox7K0uEA8vwZrPetQvu9g13YrK4ulhYnfMWNokKzEbhVBRatkS3S7PO6QmwrYn+02QtJbqlhWHYHaAAircw6V5Z"
+              "dK/BzmlSkLN3X5ee3w6owbxOGmfAATsF1hc3dmhyxUvbsCakk9+4EiztpJEaqoblTj17Dxb4F81Wok934OQFT8Auw2VMdcfX8huw"
+              "Z6+643Pu0uXC9Kg7v+z9vO79fLm4+g45VcYd0P9AXPCKs/6MaZ4wB9nuqsQhwg2xh7M5wP8K7HmEAOcOm2t+8/oulJqTA7pxytLP"
+              "wS4AS+dLC+0abQFBE83TxWV3Z6S0mMvnHhdgkbDsmdvFzef53HZhPgebHCmeMgc16xvw1v8JVHGqCxPevUul+WncKLPL3vibQu5y"
+              "dExx6nDVJ26EjN7UDBhr5AMpc2Q/oFhgp7oj4+7Iq9Lcivza36Cw+wuX193p64WLb92x3N+HF+AgcVfv/H34Hpl6Mg/+W9zf6+Pw"
+              "tjQ87I5t4jzlIy08V3ak/b+aa/g8YHYrVi7Sk+BCW+Bb8XN0eMK7+kvI8CwvultTuyC2A0OsDPOgQ+jvRcSTq5G5A1NZ0BzYj97E"
+              "MGgLKQkRqaGd5GsVaVItLT6fG0Gki1wlme7uOlqTNFoYlxP8A1PYfbTmVAp3kB2vTHJvc+0HIJ/WyP9MwsarSkepAeejuLoKrC8t"
+              "vt2NbGsGwhHDQdJxvvzxGUGo4wMxQ3MqJxKdjdDBkfV87hZ30tiGYV4U7J42PbzPZZeK/A5Q7j2NoNjc3TPNDvDG8cy32w3E5hgL"
+              "y2FwMNdEhVwAELB79wFMtzR2rXTvIRxZ7vRzd+mZu3SHAPypykZn5IU78pI7UUfP6w4zU2Kn4D6ToQMI4WaFaK3d8RbA3QA9m0aH"
+              "7slF7+cF8j+JFM5wbRQMf37rDiEWs48JlxsN0Nb826tgE0iF3dFJ78Ui2Y3QSGwMf08gpjxOCJR8Wxa98ZkbmXZHG4iDaYJzR4ZF"
+              "Zauvr5eAubNfBhmiJxzO4PyCCR2gYxRO8Fxp8Tc6Vg9KaOTQityAabHfcuBd2MkVszOF2ZfHdUutCbIaf/0rhpO1hdxr78oSLB6U"
+              "ENViYc29NwzD/FPSFFxRvGsTpZ9WYy0ZxzGNFnCU4p+jR5LfGPZWHtfsbanlrzrB8MD2vSpedNYqX/BX7XSWxMX+aRc4J4/Hydzz"
+              "3xA0JDSAY0aeP/sOfZvb2Zq939UGT86YzUhvZJm9afbnYMbd6Sc4tv/Ah2QvTooXx3RDt/vipEM1e4+J5y0WeEJa3Pttqvh0HFeH"
+              "qkCvzup/U61kBOC0BNCpDR4zU0n0g8F5FzvSXXrLzA5nJ+xbOj2K2ZXi8jDsYDf7tpi95y2O8g3YpaXApxOhf/l5RYgRsBNqNzAu"
+              "dC7Nree3dzDsvXOZUOTDku14d3rGzW7BNN2VuVhrSk/0MyH6h60vzQ88jeXNgYO1aOdgkkmaW4w4R4E+rYqY6LMpBEFIsJthEmDI"
+              "MKYYnysuws8VWiXMDOIUH3kXR4J56EI2LH8QkY8kG+/Fw+LOdZQK4w3s2hhPMbAJNcYJgDirfG8AtR+5LSWMEHhTWeTNMBrgvAGs"
+              "8TWwdMxb/K14eQYWxq0YHS14ZoOxp9icBpiY5J4UOyHpsJFTG5KAUTjZ0cKDC+GlMBU+pdr2oGmBl8sgYuI3X2F5wIiDMdD8zj2y"
+              "N2GcA3GMX9/dcEceE1y5MMpVCQ8HBuxe23THR92lp+7alDs6L1M/mtQdrggMtGbvKfCJ7kDgyXOO/lKAWzQBVBSa6wY6pKAEMBmY"
+              "XmlsEqROMGE+FVc34KBxJ6eA6RW4dQLiQwN2vAwW4w9pbujklkmqdBs2ao75e1dhbPCsKMODY8vYjHf53GwhN8pRWLAmj4acKqPv"
+              "ByPu9DXv8hQKbfMuwXv3Fr0X76SBmhMJLc1CZvBhGDiENQTLjCcHg9NHhsTsQBS4TbZjtKAKLMPkVosGEa2f1gqe/EmWBQSYneJK"
+              "MQZqM+Y+3g4Rmr6O6ldJ8SgiFTNs7sGUhTRB9uAfmB/D/wenF3CXHOCqPEYnFQeNy3Ax8bRNsxPBpiQzE0xWQFGenxzt6cmavd+w"
+              "zSXenrR64xDCFnJjeG7Kb7o0C2x0HB2r8Tl36k3N3q7Qe6QbpFOEovL9KYYLr5ZsOvgw3oMx4eCWrZmOPHSGZfD89mRhezXmv2Rr"
+              "p+Qm2N2IjQZbfOMZ+MboDvoYfCOG3diQxWbW2j+J/IODbHZAiA4wkv57TB/zi2mW/NRm5jx0ngkKdE5yDWnT7f6utJrQvmzhujoG"
+              "65yh6A0stfJ9b/ePypctClrCqSweDo8uFO7eLvyyWZp7HaLQUY3CAFDo2IUCJXe5W3fG7KQqWhsEVlqlKCdIReGRXdieKeQWSr+8"
+              "hHDdnV+uQO+bztZTqtP3flIKQCrFN1n33eVQPhJwI2pH8O7GE39cd/IN6hosEXzAm6+JCnA9/+4qCIenwFqP/NB86hQLSsZvwWAC"
+              "ir384QfQdzjKf7D7VEsToxMXYHgQK/gfMIA/JNBgMwbXK7/5HO3rym3QSBaRYx6suLpTmlulZKysFKThIdGdVS1MyvA6gSQepLT+"
+              "qgwwxEtZ3pi+OS6LmlHxJoK8HPJke5RWE3Bv6hlqyp6mCshSGLcxDEjREgNsFLQQLKMIM/NVHoxC4eka5pwZlyFqLd3ckeTK8coQ"
+              "WNKZ+ZuqgDnQFIXimUYWD9MRm8/l8ts3wfUtvHgSZDyBAMS3tmNzF9Wn8uZXklYAEZc2K0dn7tubXwu5KQKmMovPBl99yceS7UjA"
+              "mzZTsw2HDRGZg68xEbAqE/HB5WIPTxasLEn8YSOX2eLcZXhf1Qq3mgNp09AMYIMMH4u+la0xrf7GM/BUeCWC4QS2OEDj7jOQxkBY"
+              "Qkd/mWPdpfCDMXiyHABW/SFOaAxLdtz0sMAXg0KMF6kk+Jmi9yhp07b17pSmJE3skRB1Vk3ZhzNWE84+RbWVfR0QVA6oqX1KTbsy"
+              "oKmG9EQ3sEpr+TXb2hjHDI0Mob/3mmtJrDVjO+ZA6H1xDPzyO/m3Exyk0/QTtWGDwBgQqGw5XNi2Phr2frtKJxxsjABbnJmROCWs"
+              "7kwIJCjyQgmfZ3hYvthdvZTPvRBJGhaXRY2CL3os47J06fGW8EOW1eyQHtplRyHlobk+Cj0gO0c2Tz4cyw61crodH043ODKjdKMb"
+              "qzR/2b3yAKyPe2Wx6vY6o9r9YmfJCDHptbS1fNvCBcrqrLTTZOxgpzECwSaDUSoS8usgwg3CMggjjudaiPJuEV8lNrhbw+7Tq8Wp"
+              "BXfypm+LqvLjlGX2WurAl5aZScd3IcCXx+rfmOSjoJ9xKrSuzdli9rHvDXqz7+CA9auj7s5zD7yDW2/dramAZRGaVZxGlrCATYQB"
+              "OJsgLCkyRz9lW3HAwKGMDPi/4Vx2gM05akAYwxhNp20lR0o+XBHPB690qFc/0aVRROVYRoSzmR/rEqD0/kPP9E5TVp/WPi3R3xTH"
+              "05FJoaIeRUJdHsoxWVfQ0dNYzo7LQDH2iGdUQjpCQGsvC7lnKAbKD1Gim02kLOyQjS+yI6DcpAaK4M+NtABj9nA2LqQUlAwZvlSc"
+              "n0Hvc2fVm31LvCuu4lYIh6hXQhtZGr/7D4xPeB3agFkxdMX40YfAEE8O7kIvzwyl/SjjZc79+WroreSXwAkmuyYhMDIkFUUfHozs"
+              "cMjS3RGKceboeXAFWElQZNZ6NcVXDggW8xvXFQ7EqvXntJjAMXiKk5dFnz5yr1+lOQQZ5S7HTAdjxN0LC97KQwLFmDsWeY+aIg5X"
+              "GZYfsaywFIA3d1MfBYfxu20iYMdUPRVALb0svn6MO6vRTyVfv1rY+oVmLgMVs0+8SyMxvuzyjJ2MF8nY+Ug273fRIuCiz0UAfmPY"
+              "oi3kGGurivs9IWhdJVTvwRZWa4UA23jXbhXxuT9dUwQItjGZlmqxmlxMPBVibOJyBDME/k4lOQoMLkUC9KXovy2XIUHKMhTAQoIc"
+              "IixBAcTlx2EC+UHsFgZEH0sImzX9CBSWmK2AyIyqZtuB8S7u3HU3nxBUgw+HDGPNeWKLIUEqkgJo6eFlb+E+hKFYGFz9uTSPTTZy"
+              "Rp7x9T0G+JSlpVUL/dpy8Jj/sswNKAfexe4CmXO6mbG5R95psnAlpTHtHBkHBzFokaIKzPgtcn/9giiWTy4uk+MINtidzoY8azgC"
+              "RN2UedYLywRErylzWK0a6iOLFbDMhugX4C19pgF2JxPO0dAh6vsOxeyb3ZotmtPplJ6gZvZjZsbA6jjmQ0MdlrQTWIkEXKLC7MsQ"
+              "z+++pm6yoOnPr3eMXMC8dyhT8QzzDazqwVPckXpH2YSa/o9nxIMmKk6TyCIu4tq9YvYmHcHUtFJ5Za0p09bk5cXlsWVolsRvA+GW"
+              "o6B0wZBUQAH/hjoUynDK027ywLz4FFl0WckKK/gTk7h6GUsIgfea7CoHVOAIS2gng5Mp9qCmJe3Tmo2OctjLYh6rvMX8rkDUcfE3"
+              "AZCUMOX/Z/YWS3XdBiJPCs+vupOvZMGG8yrc2lSzYXxNkhEj8xU858FouQHbzXTR0grLk+7wfKRAKGlqaD5UHNeSX2nBARcP59EZ"
+              "kg/IIDrN9kRUfTCJUJY+EO1+IjfPkjAypT9FApWPudGl4TvFnTE/fREJr0i66J6WbTc90c/bAiSvljOncoFbzJqrIE0+v7FZRVui"
+              "tkAoqa8vkSMHt4jQKaanzAWIDCpaT/55w7LGvYpDd/WZg+gaD2gsiMK+DNYRMAMxhXf/MRbIxp4Vd9Z4q9F3mn0aNMjkcDJBGow1"
+              "dXSaBAQ7CIFAUaevh4E6a/FuC17Z6TEtRTuv4rHLMm6nM4bSMYSOSL12XtsXg98QvlpD2HceJ1Fj634V7G91bVCh9dQ7550AvatP"
+              "S6UYDVqVEri7/r6RO2ApCne3HlDuB/TFm5ouLG3GWtl9CcwnyfcJdkH1a0l2P/crYfN6Uz9h5YwBsHbLt+sVuxyY08DCPMovE4bc"
+              "Ys8DTZGkCFISYK2XbkVKW97EO7AlZD94IZG552hNWTwvt4KE0ghYgeGlJQYo6vboCXZioQcCvKY4trA1UQsbDMXica45ormN/BFa"
+              "vj82rQrGrpjaCNXj4F/TGvJLut61MUyfhjmOlVG/vhJqjivdXvdWf/O7crBzlzvc4eaIZxU60Sq204PceORddsQwVwapn9ZA/9p7"
+              "DdPSaBnNcsupd2Myv71QBsn+jGNNOnuzZu+Z2jIA+jfu7mwXbj4m1xuViJ3UrB8riiA6schxkJveGBC9rj5BCahsbtK7UL9Xzd7W"
+              "2kh34pV1b/iCEICjOhkbvRU4kkL+Cj8Ey3wcjL84FrvLAgrhA0uNlwEYD3pZ0yUHhH3Mrj+IeI4A/dhKgoxGfvLIdDDKQ8tHUhm0"
+              "oR+lO1chFKW9s13x7i3CrKMYp7VevCI6VAnNe7Xsjl4rLi5HUQlJs0LLZcDRRXSp54DnfglBLHjnHpYXWIRDORyJdsbgKTfflwm2"
+              "iDwFdoRVFig/eSoK9LSZSnVjLyKf9k9Lpdlh9B9n3yJQ1XbcdsxtGiqYVXd0pHRp2Y9CwcBTrJoxpKxHp4k371g3NYt/K8EEb3/f"
+              "ukv08rlHhQcXgvg3BH9Wd/qkdtFqqPXYPipyMVoig0zyWSpdphJtv3dYplP0bAqZy2sHeZ9Ma8ZxbSjuTdxwt4YDqMW33tw6+DcA"
+              "zin9ICYPWKRjiBfRqPfgnbV0jjY6jwb8PWh87qjlYZGx3TCEvYDh08HPo0s7wycsWXNxNsD5ss4po86Xmdt+HRty5c7v4ptX4Er6"
+              "xVLM1ig1mFq6vlycnK6tSIb+jRCqanhD5LrYHWQ56+VtTkdTXgQUqv4KoIAxok5MwN9qlt7DdxdXWh+n9AyO9wukhUfQz5GBu/Re"
+              "Q8XrRfJwhZV3mNSvMmJFdJ7ur4hKyaMQHugM8I/SCxVHYzEkeP9w9hbuY89h6afHIQrM0QAv2E87itwTKxrwLGMU4YzaG4XHDpGV"
+              "d9VRMK1VNgbLb1XH+Uq1+8pwboy7G9fc4a0AjTEbNj2ioI+KF7+axNa/u+NNPixcX8NLR37f/+oljEOnnhWzOXBqcANUokHnceFp"
+              "rjS/RMDuy5+94afknLBD+nRtRczjmpYWz+Ng/Qs35+Up1Ow9Xiv2PosbBWwbWPk4ZT1wtKlbMpZsCdh+ot6K6q5FAOP3eIQbLiQI"
+              "vNgxiFbIn3bxyWjh7i2/Mu57vKw1PECsulQJ4XhtpZFOWoiLPef+VRZ39NfCswt8uWS0waKw1VAaRuJ1pzaoWdUXXwbKOozleXnZ"
+              "2Ui+KSjpCpjizm3s9Lq1FtURRvIPMq0M/8N4p9QIq1d9An+GlyylhVEXOhWOY3HFI9+A9zdI6odBMlP/kB6Gru6w+8tEhW7f+C2K"
+              "8sWbcny+C8gEh/SfB1/CBFcY2kwPsSYNGpWdXHLEVo4h1SPisidaDhnUn0RNRy6PVFhFOqUmpN2MYvKZGjVDlfCZi0dktDh36t6u"
+              "E65fVhDAhjoQZjkizGwzu81kJ7GfAlu5IF1peHJyu1innjCfzBNR2k6caDjZ+u+S9wfQXeesA038kBQ/JSeNpYGEk9YYHgMLkyf0"
+              "7tAgWKHcvBEumFFN4Pa7wtImFblhRcXVtWpZio4hhTt+Ss2Bprpu3andF1zQbKPPcOBh16Fa/ehS1uxpqv1wYvsV2GDsqzX2LnRt"
+              "Tni/sudAbVWoA00tuhMHhkFEXRXo0EEEOnRwVyD/YqF8G7AqtHzlj3p1OEIonMS8kuRYojMMukb5H6HRzDGWk1ghh1LWaEDF+k/G"
+              "0Srd7JMTWJRB8Sau4v1U9lxONZA2UIzrr893f6q4WZjvpIZYhh66sovr4teso8jYY/rwOS1yNxJSPRW/MYCXoNmtNrSW0gVgXhzI"
+              "jrrjz/k65h67O3PhcdHss6prZER5uH4D7Bd38yVCeNnnwpjf7kvuHjn6oIyNteJzGVJoysqnxdUlduphHx95OixtNnUFIkKuUNTj"
+              "RmnNgHXscv1Z3Th0EG998urPwrJC2urflMfIg6YproeLq/nsmnqragQzwtujdA8rfLPWvybOGm0xOmb3LMpkQQGv3CuQz12PpMP9"
+              "NUaT/T4VLcmuwb35tbS46Y7/sguJCFqHCc6b/y2TUH0S2AghNN7dGR1xV9+CdEi/3PEHQIrahv2sPKk/vfLbAUPzM5Khck6Qz8ZL"
+              "lULxgGq18qloLyzLMkel3KY6qhRihZRV/ihHSFlD2zWUmOI62KZhKbgLW8FZXognfGnBrOE7SK+KlseKiODSvcoVcvchUoYTgn+7"
+              "IUIAS/2T/h0wXqViWsYrIRvXvIW7ocv6bCK80lhpOkHyWAb1owuQZT6HQ/qNgTReBMwdn+dNoPwTAVlU77FN7HPauuhubMidSLz0"
+              "zDLY/JYWc3Yxxz79BKSBBMHlYuwAHSVnUh4Rk9kjk+7WTXdqhnKsLP/r8xIPCL51RPyHrkEAcMKkwIyXbvxuI37JRqgMc8Yk0fM0"
+              "VOg9T3QxKNBZKQ/V1Zdx8PtwSnfKTODHxlTbNOyYeNyCT0+zh0GtrzmdDpUB+c6sgCNPQsIS8+BnDX5hLME6ioPPt8GSzUH8chQ2"
+              "NTN3oXuIf8xNd2wt1bNf6c442ACNX5gaUPs1civ4N6IG/K5mO2Hpacfej7/2gTcxqBoO+9yc3yiN4MCP76mpWfpAE0oItj7/Skjo"
+              "AnWsOZnUUThqihKo1IYV7s68E+PJXc3ud8w0Aoo01SK7AS9BswiBwL/OsGtaGSPRJ6EAcGn4Pi+KPZgK436Nnw5grhP7/spZrZvN"
+              "dnum8Hw+MC4iR+fzP0ajiOdBUarZts0ERZCOZrDV430l/PAJD29+cV/eZJ4v+zAKJqzBto28Kl6YZRV/RoB75AENLv4PpcSuumcc"
+              "kzWbym2S2CyDUmXz4tXsO2WgoieBAbBVJZOm8RUcGhwg8GTYjRhqoA5VmXgyE2tNiv/BJrzPGekQ/x+i/VsP"
+          )
+
+          data = zlib.decompress(
+              base64.b64decode(payload, validate=True)
+          )
+
+          actual = hashlib.sha256(data).hexdigest()
+
+          if actual != expected:
+              raise RuntimeError(
+                  "Chinese language SHA256 mismatch"
+              )
+
+          content = data.decode("utf-8-sig")
+
+          for token in [
+              "[LangOptions]",
+              "[Messages]",
+              "LanguageID=$0804",
+              "LanguageName=简体中文",
+              "SetupAppTitle=",
+              "ButtonNext="
+          ]:
+              if token not in content:
+                  raise RuntimeError(
+                      "Invalid Chinese language file: " + token
+                  )
+
+          destination = Path(
+              "installer/Languages/ChineseSimplified.isl"
+          )
+
+          destination.parent.mkdir(
+              parents=True,
+              exist_ok=True
+          )
+
+          destination.write_bytes(data)
+
+          source = Path(
+              "source-package/Languages/ChineseSimplified.isl"
+          )
+
+          source.parent.mkdir(
+              parents=True,
+              exist_ok=True
+          )
+
+          source.write_bytes(data)
+
+          print("Chinese language: READY")
+          print("Embedded language: PASSED")
+          print("SHA256:", actual)
+          print("Size:", len(data))
+
+      - name: Generate Alpha 5.4 Chinese installer
+        shell: python
+        run: |
+          from pathlib import Path
+
+          installer = Path("installer")
+
+          installer.mkdir(exist_ok=True)
+
+          setup = r"""
+          [Setup]
+          AppId=LUMINA.RGB.Native.Windows.x64
+          AppName=LUMINA RGB
+          AppVersion=3.0 Alpha 5.4
+          AppVerName=LUMINA RGB V3.0 Alpha 5.4
+          AppPublisher=LUMINA RGB
+          VersionInfoVersion=3.0.5.4
+          VersionInfoDescription=LUMINA RGB Installer
+          DefaultDirName={commonpf64}\LUMINA RGB
+          DefaultGroupName=LUMINA RGB
+          DisableProgramGroupPage=yes
+          DisableDirPage=no
+          DisableWelcomePage=no
+          PrivilegesRequired=admin
+          ArchitecturesAllowed=x64os
+          ArchitecturesInstallIn64BitMode=x64os
+          MinVersion=10.0
+          OutputDir=..\release
+          OutputBaseFilename=LUMINA-RGB-V3.0-Alpha5.4-Setup-x64
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          Uninstallable=yes
+          UninstallDisplayName=LUMINA RGB V3.0 Alpha 5.4
+          UninstallDisplayIcon={app}\LUMINA RGB.exe
+          CloseApplications=yes
+          RestartApplications=no
+          UsePreviousAppDir=yes
+          UsePreviousTasks=yes
+          SetupLogging=yes
+          AllowNetworkDrive=no
+
+          [Languages]
+          Name: "chinesesimp"; MessagesFile: "Languages\ChineseSimplified.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："
+
+          [Files]
+          Source: "..\portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{autodesktop}\LUMINA RGB"; Filename: "{app}\LUMINA RGB.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+          Name: "{autoprograms}\LUMINA RGB\LUMINA RGB"; Filename: "{app}\LUMINA RGB.exe"; WorkingDir: "{app}"
+          Name: "{autoprograms}\LUMINA RGB\卸载 LUMINA RGB"; Filename: "{uninstallexe}"
+
+          [Run]
+          Filename: "{app}\LUMINA RGB.exe"; Description: "立即启动 LUMINA RGB"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+
+          ; Startup settings are managed by the native
+          ; application under the current user's HKCU.
+          ; The elevated installer must not modify HKCU.
+          """
+
+          setup = setup.strip() + "\n"
+
+          path = installer / "LuminaSetup.iss"
+
+          path.write_text(
+              setup,
+              encoding="utf-8-sig"
+          )
+
+          source = Path("source-package/LuminaSetup.iss")
+
+          source.write_bytes(path.read_bytes())
+
+          checks = [
+              "AppId=LUMINA.RGB.Native.Windows.x64",
+              "AppVersion=3.0 Alpha 5.4",
+              "PrivilegesRequired=admin",
+              r"DefaultDirName={commonpf64}\LUMINA RGB",
+              "ChineseSimplified.isl",
+              "LUMINA RGB.exe",
+              "desktopicon",
+              "{autodesktop}",
+              "{autoprograms}",
+              "UsePreviousAppDir=yes",
+              "recursesubdirs",
+              "runasoriginaluser",
+              r"Languages\ChineseSimplified.isl"
+          ]
+
+          for check in checks:
+              if check not in setup:
+                  raise RuntimeError(
+                      "Installer configuration missing: " + check
+                  )
+
+          print("Alpha 5.4 installer source generated")
+
+      - name: Preflight Inno Setup Chinese installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $iscc = Join-Path `
+            ${env:ProgramFiles(x86)} `
+            "Inno Setup 6\ISCC.exe"
+
+          if (!(Test-Path -LiteralPath $iscc -PathType Leaf)) {
+
+              $command = Get-Command `
+                ISCC.exe `
+                -ErrorAction SilentlyContinue
+
+              if (!$command) {
+                  throw "Inno Setup compiler unavailable"
+              }
+
+              $iscc = $command.Source
+          }
+
+          $version = (Get-Item -LiteralPath $iscc).VersionInfo
+
+          Write-Host "Compiler: $iscc"
+          Write-Host "Version: $($version.FileVersion)"
+
+          if (
+              $version.FileMajorPart -ne 6 -or
+              $version.FileMinorPart -lt 5
+          ) {
+              throw "This workflow requires Inno Setup 6.5 or newer within version 6"
+          }
+
+          $language = "installer\Languages\ChineseSimplified.isl"
+
+          if (!(Test-Path -LiteralPath $language -PathType Leaf)) {
+              throw "Embedded Chinese language file unavailable"
+          }
+
+          $script = "installer\LuminaSetup.iss"
+
+          if (!(Test-Path -LiteralPath $script -PathType Leaf)) {
+              throw "Installer source unavailable"
+          }
+
+          $probe = Join-Path `
+            $env:RUNNER_TEMP `
+            ("LuminaPreflight_" + [guid]::NewGuid().ToString("N"))
+
+          $probeInstaller = Join-Path $probe "installer"
+          $probePortable = Join-Path $probe "portable"
+          $probeRelease = Join-Path $probe "release"
+
+          try {
+
+              New-Item `
+                -ItemType Directory `
+                -Force `
+                -Path $probeInstaller, $probePortable, $probeRelease |
+                  Out-Null
+
+              Copy-Item `
+                -LiteralPath $script `
+                -Destination $probeInstaller
+
+              Copy-Item `
+                -LiteralPath "installer\Languages" `
+                -Destination $probeInstaller `
+                -Recurse
+
+              $dummy = Join-Path `
+                $probePortable `
+                "Preflight.txt"
+
+              "LUMINA installer compile-only check" |
+                Set-Content -LiteralPath $dummy -Encoding utf8
+
+              $probeScript = Join-Path `
+                $probeInstaller `
+                "LuminaSetup.iss"
+
+              & $iscc $probeScript
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Installer preflight compilation failed"
+              }
+
+              $expected = Join-Path `
+                $probeRelease `
+                "LUMINA-RGB-V3.0-Alpha5.4-Setup-x64.exe"
+
+              if (!(Test-Path -LiteralPath $expected -PathType Leaf)) {
+                  throw "Preflight installer output missing"
+              }
+
+              Write-Host "Installer syntax: PASSED"
+              Write-Host "Chinese language compilation: PASSED"
+              Write-Host "Installer preflight: PASSED"
+
+          }
+          finally {
+
+              if (Test-Path -LiteralPath $probe) {
+                  Remove-Item `
+                    -LiteralPath $probe `
+                    -Recurse `
+                    -Force
+              }
+          }
+
+          "LUMINA_ISCC=$iscc" |
+            Out-File `
+              -FilePath $env:GITHUB_ENV `
+              -Encoding utf8 `
+              -Append
+
       - name: Download fixed hardware engine
         shell: pwsh
         run: |
@@ -8639,215 +9023,47 @@ jobs:
           Write-Host "Qt interface creation: PASSED"
           Write-Host "Physical hardware: NOT TESTED"
 
-      - name: Generate Alpha 5.4 Chinese installer
-        shell: python
-        run: |
-          from pathlib import Path
-
-          installer = Path("installer")
-
-          installer.mkdir(exist_ok=True)
-
-          setup = r"""
-          [Setup]
-          AppId=LUMINA.RGB.Native.Windows.x64
-          AppName=LUMINA RGB
-          AppVersion=3.0 Alpha 5.4
-          AppVerName=LUMINA RGB V3.0 Alpha 5.4
-          AppPublisher=LUMINA RGB
-          VersionInfoVersion=3.0.5.4
-          VersionInfoDescription=LUMINA RGB Installer
-          DefaultDirName={localappdata}\Programs\LUMINA RGB
-          DefaultGroupName=LUMINA RGB
-          DisableProgramGroupPage=yes
-          DisableDirPage=no
-          DisableWelcomePage=no
-          PrivilegesRequired=lowest
-          ArchitecturesAllowed=x64os
-          ArchitecturesInstallIn64BitMode=x64os
-          MinVersion=10.0
-          OutputDir=..\release
-          OutputBaseFilename=LUMINA-RGB-V3.0-Alpha5.4-Setup-x64
-          Compression=lzma2
-          SolidCompression=yes
-          WizardStyle=modern
-          Uninstallable=yes
-          UninstallDisplayName=LUMINA RGB V3.0 Alpha 5.4
-          UninstallDisplayIcon={app}\LUMINA RGB.exe
-          CloseApplications=yes
-          RestartApplications=no
-          UsePreviousAppDir=yes
-          UsePreviousTasks=yes
-          SetupLogging=yes
-          AllowNetworkDrive=no
-
-          [Languages]
-          Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
-
-          [Tasks]
-          Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："
-
-          [Files]
-          Source: "..\portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-
-          [Icons]
-          Name: "{userdesktop}\LUMINA RGB"; Filename: "{app}\LUMINA RGB.exe"; WorkingDir: "{app}"; Tasks: desktopicon
-          Name: "{userprograms}\LUMINA RGB\LUMINA RGB"; Filename: "{app}\LUMINA RGB.exe"; WorkingDir: "{app}"
-          Name: "{userprograms}\LUMINA RGB\卸载 LUMINA RGB"; Filename: "{uninstallexe}"
-
-          [Run]
-          Filename: "{app}\LUMINA RGB.exe"; Description: "立即启动 LUMINA RGB"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
-
-          [Code]
-          const
-            RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
-            RunName = 'LUMINA RGB';
-
-          procedure CurStepChanged(CurStep: TSetupStep);
-          var
-            OldCommand: String;
-            NewCommand: String;
-            LowerCommand: String;
-          begin
-            if CurStep = ssPostInstall then
-            begin
-              if RegQueryStringValue(
-                   HKCU, RunKey, RunName, OldCommand
-                 ) then
-              begin
-                LowerCommand := Lowercase(OldCommand);
-
-                if (Pos('\lumina-rgb.exe"', LowerCommand) > 0) or
-                   (Pos('\lumina rgb.exe"', LowerCommand) > 0) then
-                begin
-                  if MsgBox(
-                       '检测到已有的 LUMINA RGB 开机启动设置。' +
-                       #13#10 +
-                       '是否将其更新为本次安装的程序？',
-                       mbConfirmation, MB_YESNO
-                     ) = IDYES then
-                  begin
-                    NewCommand :=
-                      '"' + ExpandConstant('{app}\LUMINA RGB.exe') + '"';
-
-                    if Pos('--silent', LowerCommand) > 0 then
-                      NewCommand := NewCommand + ' --silent';
-
-                    if not RegWriteStringValue(
-                         HKCU, RunKey, RunName, NewCommand
-                       ) then
-                    begin
-                      MsgBox(
-                        '开机启动路径更新失败，请在软件中重新设置。',
-                        mbError, MB_OK
-                      );
-                    end;
-                  end;
-                end;
-              end;
-            end;
-          end;
-
-          procedure CurUninstallStepChanged(
-            CurUninstallStep: TUninstallStep
-          );
-          var
-            CurrentCommand: String;
-            ExpectedCommand: String;
-          begin
-            if CurUninstallStep = usUninstall then
-            begin
-              if RegQueryStringValue(
-                   HKCU, RunKey, RunName, CurrentCommand
-                 ) then
-              begin
-                ExpectedCommand :=
-                  '"' + ExpandConstant('{app}\LUMINA RGB.exe') + '"';
-
-                if (CompareText(
-                      CurrentCommand, ExpectedCommand
-                    ) = 0) or
-                   (CompareText(
-                      CurrentCommand, ExpectedCommand + ' --silent'
-                    ) = 0) then
-                begin
-                  RegDeleteValue(HKCU, RunKey, RunName);
-                end;
-              end;
-            end;
-          end;
-          """
-
-          setup = setup.replace(
-              "if CurStep = ssPostInstall then",
-              "if (CurStep = ssPostInstall) and (not WizardSilent) then"
-          )
-
-          setup = setup.strip() + "\n"
-
-          path = installer / "LuminaSetup.iss"
-
-          path.write_text(
-              setup,
-              encoding="utf-8-sig"
-          )
-
-          source = Path("source-package/LuminaSetup.iss")
-
-          source.write_bytes(path.read_bytes())
-
-          checks = [
-              "AppId=LUMINA.RGB.Native.Windows.x64",
-              "AppVersion=3.0 Alpha 5.4",
-              "PrivilegesRequired=lowest",
-              "ChineseSimplified.isl",
-              "LUMINA RGB.exe",
-              "desktopicon",
-              "CurUninstallStepChanged",
-              "UsePreviousAppDir=yes",
-              "recursesubdirs",
-              "WizardSilent"
-          ]
-
-          for check in checks:
-              if check not in setup:
-                  raise RuntimeError(
-                      "Installer configuration missing: " + check
-                  )
-
-          print("Alpha 5.4 installer source generated")
+      - name: Upload portable diagnostic version
+        uses: actions/upload-artifact@v7
+        with:
+          name: LUMINA-RGB-V3.0-Alpha5.4-Portable
+          path: portable/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Compile Alpha 5.4 installer
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
 
-          $iscc = Join-Path `
-            ${env:ProgramFiles(x86)} `
-            "Inno Setup 6\ISCC.exe"
+          $iscc = $env:LUMINA_ISCC
 
-          if (!(Test-Path -LiteralPath $iscc)) {
-              $command = Get-Command `
-                ISCC.exe `
-                -ErrorAction SilentlyContinue
-
-              if (!$command) {
-                  throw "Inno Setup 6 compiler is not installed"
-              }
-
-              $iscc = $command.Source
+          if ([string]::IsNullOrWhiteSpace($iscc)) {
+              throw "Preflight compiler path unavailable"
           }
 
-          $language = Join-Path `
-            (Split-Path -Parent $iscc) `
-            "Languages\ChineseSimplified.isl"
+          if (!(Test-Path -LiteralPath $iscc -PathType Leaf)) {
+              throw "Inno Setup compiler disappeared"
+          }
 
-          if (!(Test-Path -LiteralPath $language)) {
-              throw "Inno Setup ChineseSimplified.isl missing"
+          $language = (
+              Resolve-Path `
+                -LiteralPath "installer\Languages\ChineseSimplified.isl"
+          ).Path
+
+          $actual = (
+              Get-FileHash `
+                -LiteralPath $language `
+                -Algorithm SHA256
+          ).Hash
+
+          if ($actual -ne "7d544b9bb1d142cfa11f2e5d3cc8abe2e55f8e066c5124e3772675aa236e1278") {
+              throw "Chinese language integrity check failed"
           }
 
           Write-Host "Compiler: $iscc"
           Write-Host "Language: $language"
+          Write-Host "Language SHA256: $actual"
 
           & $iscc "installer/LuminaSetup.iss"
 
@@ -8897,8 +9113,20 @@ jobs:
                 "release/LUMINA-RGB-V3.0-Alpha5.4-Setup-x64.exe"
           ).Path
 
+          $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+
+          $principal = [Security.Principal.WindowsPrincipal]::new(
+              $identity
+          )
+
+          if (!$principal.IsInRole(
+              [Security.Principal.WindowsBuiltInRole]::Administrator
+          )) {
+              throw "Administrator rights required for installation test"
+          }
+
           $install = Join-Path `
-            $env:RUNNER_TEMP `
+            $env:ProgramFiles `
             ("Lumina Setup Test " + [guid]::NewGuid().ToString("N"))
 
           $log = Join-Path `
@@ -8961,7 +9189,10 @@ jobs:
               "SmbusPIIX4.bin",
               "platforms\qwindows.dll",
               "msvcp140.dll",
-              "vcruntime140.dll"
+              "vcruntime140.dll",
+              "vcruntime140_1.dll",
+              "libusb-1.0.dll",
+              "hidapi-hotplug.dll"
           )
 
           foreach ($item in $required) {
@@ -9089,14 +9320,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload portable diagnostic version
-        uses: actions/upload-artifact@v7
-        with:
-          name: LUMINA-RGB-V3.0-Alpha5.4-Portable
-          path: portable/
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Upload source code
         if: always()
         uses: actions/upload-artifact@v7
@@ -9108,5 +9331,6 @@ jobs:
             engine/OpenRGB.pro
             engine/Controllers/ENESMBusController/ENESMBusControllerDetect.cpp
             installer/LuminaSetup.iss
+            installer/Languages/ChineseSimplified.isl
           if-no-files-found: warn
           retention-days: 30
